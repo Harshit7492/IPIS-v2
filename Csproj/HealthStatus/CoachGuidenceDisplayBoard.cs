@@ -48,6 +48,7 @@ namespace IPISv2.HealthStatusReport
             public string TrainNumber { get; set; }
             public string TrainName { get; set; }
             public string PlatformNumber { get; set; }
+            public string FaultString { get; set; } = string.Empty;
         }
 
         private class CgdbPlatformRow
@@ -260,6 +261,48 @@ namespace IPISv2.HealthStatusReport
                 config["LAN"] = lan;
         }
 
+        /// <summary>Loads the latest CGDB and PDC HSR records for the CGDB live preview.</summary>
+        private List<APILiveDataLog> LoadHSRRows()
+        {
+            try
+            {
+                var rows = new List<APILiveDataLog>();
+                rows.AddRange(_dbService.GetHSRList("CGDB") ?? new List<APILiveDataLog>());
+                rows.AddRange(_dbService.GetHSRList("PDC") ?? new List<APILiveDataLog>());
+                return rows;
+            }
+            catch (Exception ex)
+            {
+                LogManager.LoggerService.Logger.Error(ex, "Error loading CGDB HSR fault data.");
+                return new List<APILiveDataLog>();
+            }
+        }
+
+        private static bool IsHsrAllOk(string hsr)
+        {
+            string letters = new string((hsr ?? string.Empty).Where(char.IsLetter).ToArray());
+            return letters.Equals("ALLOK", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string GetHSRFaultForIp(string ipAddress, List<APILiveDataLog> hsrRows)
+        {
+            string ip = ipAddress?.Trim();
+            if (string.IsNullOrWhiteSpace(ip) || hsrRows == null)
+                return string.Empty;
+
+            var latest = hsrRows
+                .Where(h => h != null &&
+                    (string.Equals(h.DeviceIP?.Trim(), ip, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(h.DisplayIP?.Trim(), ip, StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(h => h.LogTime)
+                .FirstOrDefault();
+
+            if (latest == null || string.IsNullOrWhiteSpace(latest.HSR) || IsHsrAllOk(latest.HSR))
+                return string.Empty;
+
+            return latest.HSR.Trim();
+        }
+
         public void LoadActiveBoardData()
         {
             try
@@ -277,6 +320,7 @@ namespace IPISv2.HealthStatusReport
 
                 var updatedTrains = _dbService.GET_UPDATED_TRAINS_DATA(0) ?? new List<train_updated_data>();
                 var activeTrains = _dbService.GetAllActiveBoards() ?? new List<SingleLineDisplayBoardData>();
+                var hsrRows = LoadHSRRows();
 
                 var platformDataList = new List<CgdbPlatformRow>();
 
@@ -360,6 +404,9 @@ namespace IPISv2.HealthStatusReport
                             string unitIp = $"10.0.{pfStr}.{coachPort}";
                             string coachCode = (i < coaches.Count) ? coaches[i] : $"C{i + 1}";
                             string coachHindi = GetCoachHindi(coachCode);
+                            string faultString = GetHSRFaultForIp(unitIp, hsrRows);
+                            if (string.IsNullOrEmpty(faultString) && totalUnits == 1)
+                                faultString = GetHSRFaultForIp(setting.BOARD_IP, hsrRows);
 
                             unitList.Add(new CgdbUnitInfo
                             {
@@ -371,7 +418,8 @@ namespace IPISv2.HealthStatusReport
                                 CoachHindi = coachHindi,
                                 TrainNumber = !string.IsNullOrWhiteSpace(trainNo) ? trainNo : "----",
                                 TrainName = trainName ?? string.Empty,
-                                PlatformNumber = pfStr
+                                PlatformNumber = pfStr,
+                                FaultString = faultString
                             });
                         }
 
@@ -408,17 +456,20 @@ namespace IPISv2.HealthStatusReport
                     for (int i = 0; i < totalUnits; i++)
                     {
                         string coachCode = (i < coaches.Count) ? coaches[i] : $"C{i + 1}";
+                        string unitIp = $"10.0.1.{i + 2}";
+                        string faultString = GetHSRFaultForIp(unitIp, hsrRows);
                         unitList.Add(new CgdbUnitInfo
                         {
                             UnitIndex = i + 1,
                             Port = "2",
                             CoachPort = (i + 2).ToString(),
-                            UnitIp = $"10.0.1.{i + 2}",
+                            UnitIp = unitIp,
                             CoachCode = coachCode,
                             CoachHindi = GetCoachHindi(coachCode),
                             TrainNumber = matchingTrain != null ? matchingTrain.TRAIN_NUMBER : "----",
                             TrainName = matchingTrain != null ? matchingTrain.TRAIN_NAME_ENGLISH : string.Empty,
-                            PlatformNumber = "1"
+                            PlatformNumber = "1",
+                            FaultString = faultString
                         });
                     }
 
@@ -536,7 +587,7 @@ namespace IPISv2.HealthStatusReport
 
                     // Update dropdown items on the right (ONLY IPs)
                     SyncDropdownItems(existingRow);
-
+                    //!------------------------Below changed due to debug--------------------------------!
                     // If live rotation is not owning the board, render initial state
                     if (!_liveRotationOwnsBoards)
                     {
@@ -738,7 +789,7 @@ namespace IPISv2.HealthStatusReport
                 var boardControl = new CGDBBoardControl(BOARD_WIDTH, BOARD_HEIGHT, PIXEL_SIZE)
                 {
                     Location = new Point(cardPadding, headerH),
-                    OnColor = Color.FromArgb(76, 175, 80),
+                    OnColor = Color.White,
                     OffColor = Color.FromArgb(35, 35, 45)
                 };
                 boardCard.Controls.Add(boardControl);
@@ -999,10 +1050,13 @@ namespace IPISv2.HealthStatusReport
             row.SelectedUnitIndex = idx;
             var unit = row.Units[idx];
 
+            // Preserve the HSR Short/Open LED overlay while the text page changes.
+            row.BoardControl.SetFaults(unit.FaultString);
+
             bool isReachable = IsHostReachable(unit.UnitIp);
             row.LastPingResult = isReachable;
 
-            if (!isReachable)
+            if (!isReachable)//<!-----------------Debug (commented out id statement is correct)-------------------!>(!isReachable)
             {
                 string offlineKey = $"{unit.UnitIp}_offline";
                 if (!string.Equals(row.LastRenderKey, offlineKey, StringComparison.Ordinal))
@@ -1232,12 +1286,14 @@ namespace IPISv2.HealthStatusReport
     public class CGDBBoardControl : Panel
     {
         private bool[,] ledMatrix;
+        private bool[,] faultMatrix;
+        private string lastFaultString = string.Empty;
         private int width;
         private int height;
         private int pixelSize;
         private const int LED_SPACING = 1;
 
-        public Color OnColor { get; set; } = Color.FromArgb(76, 175, 80);
+        public Color OnColor { get; set; } = Color.White;
         public Color OffColor { get; set; } = Color.FromArgb(35, 35, 45);
 
         public CGDBBoardControl(int boardWidth, int boardHeight, int pixelSize)
@@ -1246,6 +1302,7 @@ namespace IPISv2.HealthStatusReport
             this.height = boardHeight;
             this.pixelSize = pixelSize;
             this.ledMatrix = new bool[boardHeight, boardWidth];
+            this.faultMatrix = new bool[boardHeight, boardWidth];
 
             int totalW = boardWidth * (pixelSize + LED_SPACING);
             int totalH = boardHeight * (pixelSize + LED_SPACING);
@@ -1263,6 +1320,57 @@ namespace IPISv2.HealthStatusReport
                 ledMatrix = (bool[,])matrix.Clone();
                 this.Invalidate();
             }
+        }
+
+        /// <summary>
+        /// Applies HSR fault coordinates such as S-L1R10C15#O-L1R20C50.
+        /// HSR row and column coordinates are one-based.
+        /// </summary>
+        public void SetFaults(string faultString)
+        {
+            faultString = faultString?.Trim() ?? string.Empty;
+            if (string.Equals(lastFaultString, faultString, StringComparison.Ordinal))
+                return;
+
+            lastFaultString = faultString;
+            faultMatrix = new bool[height, width];
+
+            if (!string.IsNullOrWhiteSpace(faultString))
+            {
+                foreach (string fault in faultString.Split(new[] { '#' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string item = fault.Trim();
+                    if (item.Length < 6)
+                        continue;
+
+                    char faultType = char.ToUpperInvariant(item[0]);
+                    int dashIndex = item.IndexOf('-');
+                    if (dashIndex < 0 || (faultType != 'S' && faultType != 'O'))
+                        continue;
+
+                    string address = item.Substring(dashIndex + 1).Trim();
+                    int lineIndex = address.IndexOf('L');
+                    int rowIndex = address.IndexOf('R');
+                    int colIndex = address.IndexOf('C');
+                    if (rowIndex < 0 || colIndex <= rowIndex)
+                        continue;
+
+                    int line = 1;
+                    if (lineIndex >= 0 && rowIndex > lineIndex)
+                        int.TryParse(address.Substring(lineIndex + 1, rowIndex - lineIndex - 1), out line);
+
+                    if (!int.TryParse(address.Substring(rowIndex + 1, colIndex - rowIndex - 1), out int row) ||
+                        !int.TryParse(address.Substring(colIndex + 1), out int col))
+                        continue;
+
+                    row--;
+                    col--;
+                    if (line == 1 && row >= 0 && row < height && col >= 0 && col < width)
+                        faultMatrix[row, col] = true;
+                }
+            }
+
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1292,7 +1400,28 @@ namespace IPISv2.HealthStatusReport
                 {
                     int x = col * cellStep;
                     bool isActive = ledMatrix[row, col];
-                    DrawMaterialLED(g, x, y, ledSize, isActive);
+                    bool isFault = faultMatrix != null && faultMatrix[row, col];
+
+                    if (isFault)
+                    {
+                        using (var glowBrush = new SolidBrush(Color.FromArgb(85, 244, 67, 54)))
+                        {
+                            int glowSize = ledSize + 4;
+                            g.FillEllipse(glowBrush, x - 2, y - 2, glowSize, glowSize);
+                        }
+                        using (var faultBrush = new SolidBrush(Color.FromArgb(244, 67, 54)))
+                        {
+                            g.FillEllipse(faultBrush, x, y, ledSize, ledSize);
+                        }
+                        using (var ringPen = new Pen(Color.FromArgb(255, 120, 110), 1.5f))
+                        {
+                            g.DrawEllipse(ringPen, x - 1, y - 1, ledSize + 2, ledSize + 2);
+                        }
+                    }
+                    else
+                    {
+                        DrawMaterialLED(g, x, y, ledSize, isActive);
+                    }
                 }
             }
         }

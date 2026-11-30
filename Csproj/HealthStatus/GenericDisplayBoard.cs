@@ -33,7 +33,7 @@ namespace IPISv2.HealthStatusReport
         private const int CoachMaxFontPx = 14;
         private const int MinFontPx = 7;
 
-        
+
         private const string LANG_ENGLISH = "E";
         private const string LANG_HINDI = "H";
         private const string LANG_REGIONAL = "R";
@@ -58,6 +58,9 @@ namespace IPISv2.HealthStatusReport
         private Dictionary<string, List<string>> _boardLanguages = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         private List<string> _lineConfLanguages = new List<string>();
 
+        // Latest AGDB HSR fault string per physical board IP.
+        private Dictionary<string, string> _hsrFaultByBoardIp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         // Hindi coach names from the Coach Legend (LEGEND "B1" -> LEGEND_HINDI "बी-1")
         private Dictionary<string, string> _coachHindiNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -78,6 +81,7 @@ namespace IPISv2.HealthStatusReport
             public MaterialSkin.Controls.MaterialLabel TitleLabel { get; set; }
             public Panel ScrollPanel { get; set; }
             public AGDBBoardPreview BoardPreview { get; set; }
+            public string LastRenderedFaultString { get; set; }
         }
 
         /// <summary>
@@ -382,7 +386,7 @@ namespace IPISv2.HealthStatusReport
             }
         }
 
-        
+
         /// <summary>
         /// Database ACTUAL_* values are authoritative; the live feed's Eat/Edt fall back
         /// to the scheduled time when the API omits ETA/EDT.
@@ -541,56 +545,101 @@ namespace IPISv2.HealthStatusReport
             return JoinParts(arrivalTime, departureTime, platform);
 
             // ----- previous status handling (kept for reference) -----
-//            bool isSpecial = english.SpecialStatus || english.FlipRequired;
+            //            bool isSpecial = english.SpecialStatus || english.FlipRequired;
 
-//            if (!isSpecial)
-//            {
-//                // Cancelled trains sent as a plain status text
-//                if (DisplayTextFormatter.IsCancelledStatus(english.Status))
-//                    return "CANCELLED";
+            //            if (!isSpecial)
+            //            {
+            //                // Cancelled trains sent as a plain status text
+            //                if (DisplayTextFormatter.IsCancelledStatus(english.Status))
+            //                    return "CANCELLED";
 
-//                return JoinParts(arrivalTime, departureTime, platform);
-//            }
+            //                return JoinParts(arrivalTime, departureTime, platform);
+            //            }
 
-//            // Special status texts prepared by TrainStatusProcessor (flip 0 / flip 1)
-//            string englishText1 = SanitizeText(english.Status);
-//            string englishText2 = english.FlipRequired ? SanitizeText(DisplayHelper.GetTrainStatus(train, LANG_ENGLISH, 1)) : string.Empty;
+            //            // Special status texts prepared by TrainStatusProcessor (flip 0 / flip 1)
+            //            string englishText1 = SanitizeText(english.Status);
+            //            string englishText2 = english.FlipRequired ? SanitizeText(DisplayHelper.GetTrainStatus(train, LANG_ENGLISH, 1)) : string.Empty;
 
-//            string text1 = englishText1;
-//            string text2 = englishText2;
+            //            string text1 = englishText1;
+            //            string text2 = englishText2;
 
-//            if (language != LANG_ENGLISH)
-//            {
-//                string languageText1 = SanitizeText(DisplayHelper.GetTrainStatus(train, language, 0));
-//                string languageText2 = english.FlipRequired ? SanitizeText(DisplayHelper.GetTrainStatus(train, language, 1)) : string.Empty;
+            //            if (language != LANG_ENGLISH)
+            //            {
+            //                string languageText1 = SanitizeText(DisplayHelper.GetTrainStatus(train, language, 0));
+            //                string languageText2 = english.FlipRequired ? SanitizeText(DisplayHelper.GetTrainStatus(train, language, 1)) : string.Empty;
 
-//                // Use the language text when available, otherwise keep the English status
-//                if (!string.IsNullOrEmpty(languageText1) || !string.IsNullOrEmpty(languageText2))
-//                {
-//                    text1 = languageText1;
-//                    text2 = languageText2;
-//                }
-//            }
+            //                // Use the language text when available, otherwise keep the English status
+            //                if (!string.IsNullOrEmpty(languageText1) || !string.IsNullOrEmpty(languageText2))
+            //                {
+            //                    text1 = languageText1;
+            //                    text2 = languageText2;
+            //                }
+            //            }
 
-//            // RESCHEDULED: status + new expected time + A/D + PF
-//            if (DisplayTextFormatter.IsRescheduledStatus(englishText1))
-//            {
-//                string newTime = DisplayTextFormatter.FormatTimeOnly(englishText2);
-//                return JoinParts(string.IsNullOrEmpty(text1) ? "RESCHEDULED" : text1, newTime, adFlag, platform);
-//            }
+            //            // RESCHEDULED: status + new expected time + A/D + PF
+            //            if (DisplayTextFormatter.IsRescheduledStatus(englishText1))
+            //            {
+            //                string newTime = DisplayTextFormatter.FormatTimeOnly(englishText2);
+            //                return JoinParts(string.IsNullOrEmpty(text1) ? "RESCHEDULED" : text1, newTime, adFlag, platform);
+            //            }
 
-//            // TERMINATED AT / DIVERTED / START AT / ARRIVED / INDEFINITE LATE / CANCELLED ...
-//            return JoinParts(text1, text2);
+            //            // TERMINATED AT / DIVERTED / START AT / ARRIVED / INDEFINITE LATE / CANCELLED ...
+            //            return JoinParts(text1, text2);
         }
 
         // =========================================================
         // BOARD DATA
         // =========================================================
 
+        /// <summary>
+        /// Loads AGDB HSR records once per refresh and keeps the latest record for each board IP.
+        /// DeviceIP is used for direct CDC reporting; DisplayIP is used when reporting through a PDC.
+        /// </summary>
+        private Dictionary<string, string> LoadAGDBHSRFaults()
+        {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var rows = _dbService.GetHSRList("AGDB") ?? new List<APILiveDataLog>();
+                var latestByIp = rows
+                    .Where(h => h != null && !string.IsNullOrWhiteSpace(h.HSR))
+                    .SelectMany(h => new[] { h.DeviceIP, h.DisplayIP }
+                        .Where(ip => !string.IsNullOrWhiteSpace(ip))
+                        .Select(ip => new { Ip = ip.Trim(), Row = h }))
+                    .GroupBy(x => x.Ip, StringComparer.OrdinalIgnoreCase);
+
+                foreach (var group in latestByIp)
+                {
+                    var latest = group.OrderByDescending(x => x.Row.LogTime).FirstOrDefault();
+                    string hsr = latest?.Row?.HSR?.Trim() ?? string.Empty;
+                    string letters = new string(hsr.Where(char.IsLetter).ToArray());
+                    result[group.Key] = letters.Equals("ALLOK", StringComparison.OrdinalIgnoreCase)
+                        ? string.Empty
+                        : hsr;
+                }
+            }
+            catch (Exception ex)
+            {
+                LogManager.LoggerService.Logger.Error(ex, "Error loading AGDB HSR fault data.");
+            }
+
+            return result;
+        }
+
+        private string GetFaultStringForBoard(string boardIp)
+        {
+            if (string.IsNullOrWhiteSpace(boardIp)) return string.Empty;
+            return _hsrFaultByBoardIp.TryGetValue(boardIp.Trim(), out string fault)
+                ? fault ?? string.Empty
+                : string.Empty;
+        }
+
         public void LoadActiveBoardData()
         {
             try
             {
+                _hsrFaultByBoardIp = LoadAGDBHSRFaults();
+
                 var allSettings = _dbService.GET_BOARD_SETTING(0) ?? new List<BoardSettingInfo>();
 
                 var installedSettings = allSettings.Where(b => b.IsActive == 1 && b.BOARD_NAME != null && (
@@ -693,6 +742,8 @@ namespace IPISv2.HealthStatusReport
                 }
 
                 UpdateDynamicUI();
+                if (_lastProcessedLiveData != null)
+                    RenderLiveFramesToAGDB(_lastProcessedLiveData);
             }
             catch (Exception ex)
             {
@@ -771,7 +822,7 @@ namespace IPISv2.HealthStatusReport
                 row.TrainTimer.Start();
 
                 // Before live data arrives, show the board data (only when the board pings).
-                if (_lastProcessedLiveData == null)
+                //if (_lastProcessedLiveData == null)
                     RenderBoardDataFrame(row);
             }
         }
@@ -796,6 +847,8 @@ namespace IPISv2.HealthStatusReport
         {
             if (row == null || row.BoardPreview == null || row.BoardPreview.IsDisposed) return;
 
+
+            //!-------------------------dEBUG ONLY---------------------------!
             if (!IsHostReachable(GetRowBoardIp(row)))
             {
                 ClearBoard(row);
@@ -948,7 +1001,7 @@ namespace IPISv2.HealthStatusReport
                     Location = new Point(0, 0),
                     Margin = new Padding(0),
                     OffColor = Color.FromArgb(60, 60, 60),
-                    OnColor = Color.FromArgb(76, 175, 80),
+                    OnColor = Color.White,
                     Size = new Size(boardWidth, boardHeight),
                     MatrixRows = MatrixRows,
                     MatrixCols = MatrixCols,
@@ -1072,6 +1125,13 @@ namespace IPISv2.HealthStatusReport
             }
 
             row.BoardPreview.SetLEDMatrix(matrix);
+
+            string faultString = GetFaultStringForBoard(GetRowBoardIp(row));
+            if (!string.Equals(row.LastRenderedFaultString, faultString, StringComparison.Ordinal))
+            {
+                row.BoardPreview.SetFaults(faultString);
+                row.LastRenderedFaultString = faultString;
+            }
         }
         private static void DrawTrainLine(Graphics g, string leftText, string rightText, Rectangle bounds)
         {
@@ -1463,12 +1523,14 @@ namespace IPISv2.HealthStatusReport
     public class AGDBBoardPreview : Panel
     {
         private bool[,] ledMatrix = new bool[64, 384];
-        public Color OnColor { get; set; } = Color.FromArgb(76, 175, 80);
+        private bool[,] faultMatrix = new bool[64, 384];
+
+        public Color OnColor { get; set; } = Color.White;
         public Color OffColor { get; set; } = Color.FromArgb(60, 60, 60);
-        public Color FaultColor { get; set; } = Color.FromArgb(244, 67, 54);
         public int MatrixRows { get; set; } = 64;
         public int MatrixCols { get; set; } = 384;
         public float LedSizeMultiplier { get; set; } = 1.8f;
+        public bool OneBasedAddress { get; set; } = true;
 
         public AGDBBoardPreview()
         {
@@ -1479,11 +1541,58 @@ namespace IPISv2.HealthStatusReport
 
         public void SetLEDMatrix(bool[,] matrix)
         {
-            if (matrix != null && matrix.GetLength(0) == 64 && matrix.GetLength(1) == 384)
+            if (matrix != null && matrix.GetLength(0) == MatrixRows && matrix.GetLength(1) == MatrixCols)
             {
                 ledMatrix = (bool[,])matrix.Clone();
                 Invalidate();
             }
+        }
+
+        public void SetFaults(string faultString)
+        {
+            faultMatrix = new bool[MatrixRows, MatrixCols];
+            if (string.IsNullOrWhiteSpace(faultString))
+            {
+                Invalidate();
+                return;
+            }
+
+            foreach (string item in faultString.Split(new[] { '#' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string fault = item.Trim();
+                int dash = fault.IndexOf('-');
+                if (dash < 0) continue;
+
+                // Both S (Short) and O (Open) entries use the same LED-coordinate mapping.
+                char faultType = char.ToUpperInvariant(fault[0]);
+                if (faultType != 'S' && faultType != 'O') continue;
+
+                string address = fault.Substring(dash + 1);
+                int l = address.IndexOf('L');
+                int r = address.IndexOf('R');
+                int c = address.IndexOf('C');
+                if (l < 0 || r <= l || c <= r) continue;
+
+                if (!int.TryParse(address.Substring(l + 1, r - l - 1), out int line) ||
+                    !int.TryParse(address.Substring(r + 1, c - r - 1), out int row) ||
+                    !int.TryParse(address.Substring(c + 1), out int col))
+                    continue;
+
+                if (OneBasedAddress) { row--; col--; }
+
+                // AGDB preview is one 64-row board matrix; line 1 maps to rows 0-63.
+                int matrixRow = line == 1 ? row : (line - 1) * MatrixRows + row;
+                if (matrixRow >= 0 && matrixRow < MatrixRows && col >= 0 && col < MatrixCols)
+                    faultMatrix[matrixRow, col] = true;
+            }
+
+            Invalidate();
+        }
+
+        public void ClearFaults()
+        {
+            faultMatrix = new bool[MatrixRows, MatrixCols];
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1492,42 +1601,40 @@ namespace IPISv2.HealthStatusReport
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            using (var bgBrush = new SolidBrush(Color.FromArgb(15, 15, 20)))
-                g.FillRectangle(bgBrush, ClientRectangle);
+            using (var bg = new SolidBrush(Color.FromArgb(15, 15, 20)))
+                g.FillRectangle(bg, ClientRectangle);
 
-            float pixelW = (float)Width / 384;
-            float pixelH = (float)Height / 64;
-
+            float pixelW = (float)Width / MatrixCols;
+            float pixelH = (float)Height / MatrixRows;
             float size = Math.Min(pixelW, pixelH) * 0.85f;
             if (size < 1.5f) size = 1.5f;
 
-            for (int row = 0; row < 64; row++)
+            for (int row = 0; row < MatrixRows; row++)
             {
-                for (int col = 0; col < 384; col++)
+                for (int col = 0; col < MatrixCols; col++)
                 {
                     float x = col * pixelW + (pixelW - size) / 2f;
                     float y = row * pixelH + (pixelH - size) / 2f;
 
-                    bool isActive = ledMatrix[row, col];
+                    using (var led = new SolidBrush(ledMatrix[row, col] ? OnColor : OffColor))
+                        g.FillEllipse(led, x, y, size, size);
+                }
+            }
 
-                    if (isActive)
+            // Draw black X markers last so they remain visible over active white text LEDs.
+            using (var xPen = new Pen(Color.Black, Math.Max(1.2f, size * 0.42f)))
+            {
+                xPen.StartCap = LineCap.Round;
+                xPen.EndCap = LineCap.Round;
+                for (int row = 0; row < MatrixRows; row++)
+                {
+                    for (int col = 0; col < MatrixCols; col++)
                     {
-                        using (var glowBrush = new SolidBrush(Color.FromArgb(60, OnColor)))
-                        {
-                            float glowSize = size * 1.8f;
-                            g.FillEllipse(glowBrush, x - (glowSize - size) / 2f, y - (glowSize - size) / 2f, glowSize, glowSize);
-                        }
-                        using (var ledBrush = new SolidBrush(OnColor))
-                        {
-                            g.FillEllipse(ledBrush, x, y, size, size);
-                        }
-                    }
-                    else
-                    {
-                        using (var ledBrush = new SolidBrush(OffColor))
-                        {
-                            g.FillEllipse(ledBrush, x, y, size, size);
-                        }
+                        if (!faultMatrix[row, col]) continue;
+                        float x = col * pixelW + (pixelW - size) / 2f;
+                        float y = row * pixelH + (pixelH - size) / 2f;
+                        g.DrawLine(xPen, x, y, x + size, y + size);
+                        g.DrawLine(xPen, x + size, y, x, y + size);
                     }
                 }
             }
@@ -1535,4 +1642,5 @@ namespace IPISv2.HealthStatusReport
 
         protected override void OnPaintBackground(PaintEventArgs e) { }
     }
+
 }

@@ -91,7 +91,7 @@ namespace IPISv2.HealthStatus
         public static TrainDisplayData BuildTrainData(JsonObject train, string language, int flipIndex)
         {
             string status = DisplayHelper.GetTrainStatus(train, language, flipIndex);
-
+            
             return new TrainDisplayData
             {
                 TrainNo = DisplayHelper.GetString(train, "TNO"),
