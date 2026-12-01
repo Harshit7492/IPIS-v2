@@ -761,7 +761,7 @@
 //                    Location = new Point(0, 0),
 //                    Margin = new Padding(0),
 //                    OffColor = Color.FromArgb(60, 60, 60),
-//                    OnColor = Color.FromArgb(76, 175, 80),
+//                    OnColor = Color.White,
 //                    Size = new Size(previewWidth, previewHeight)
 //                };
 //
@@ -1292,7 +1292,7 @@
 //        private int rows = 96;
 //        private int cols = 672;
 //
-//        public Color OnColor { get; set; } = Color.FromArgb(76, 175, 80);
+//        public Color OnColor { get; set; } = Color.White;
 //        public Color OffColor { get; set; } = Color.FromArgb(60, 60, 60);
 //        public Color FaultColor { get; set; } = Color.FromArgb(244, 67, 54);
 //
@@ -1414,6 +1414,8 @@ namespace IPISv2.HealthStatusReport
         // Every active train row from the DB (not only rows matched to an MLDB board) - same list SLDB
         // uses to read ACTUAL_ARRIVAL_TIME / ACTUAL_DEPARTURE_TIME for the trains in the live feed.
         private List<SingleLineDisplayBoardData> _allActiveTrains = new List<SingleLineDisplayBoardData>();
+        // Latest MLDB open/short LED coordinates, indexed by board IP.
+        private Dictionary<string, string> _hsrByBoardIp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         // MLDB board IP -> BOARD_ID from BOARDSETTING. Every train attached to a board (by BOARD_ID or by IP)
         // is drawn on that one board, even when the train row carries another BoardId (e.g. platform 2 train
         // on a platform-0 board), so it no longer opens a separate board preview.
@@ -2082,63 +2084,63 @@ namespace IPISv2.HealthStatusReport
                 return RdsoStatusLine(rdsoLanguageText.Length > 3 ? rdsoLanguageText : "RESCHEDULED");
 
             // (blocks 1-3 below are now handled by the RDSO status handling above)
-//            // 1. CANCELLED: Show only Train Number, Train Name, and CANCELLED
-//            if (isCancelled)
-//            {
-//                return string.Format(
-//                    "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
-//                    trainNo, trainName, hasLocalizedStatus ? localizedStatus : "CANCELLED");
-//            }
+            //            // 1. CANCELLED: Show only Train Number, Train Name, and CANCELLED
+            //            if (isCancelled)
+            //            {
+            //                return string.Format(
+            //                    "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
+            //                    trainNo, trainName, hasLocalizedStatus ? localizedStatus : "CANCELLED");
+            //            }
 
-//            // 2. TERMINATED AT: Show ONLY Train Number, Train Name, and Status/Station Name (NO time, NO A/D, NO Platform)
-//            if (isTerminated)
-//            {
-//                if (flipIndex == 0)
-//                {
-//                    return string.Format(
-//                        "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
-//                        trainNo, trainName, hasLocalizedStatus ? localizedStatus : "TERMINATED AT");
-//                }
-//                else
-//                {
-//                    string station = statusText;
-//                    if (station.ToUpperInvariant().Contains("TERMINATED AT"))
-//                    {
-//                        station = station.Substring(station.ToUpperInvariant().IndexOf("TERMINATED AT") + "TERMINATED AT".Length).Trim();
-//                        if (string.IsNullOrEmpty(station)) station = statusText;
-//                    }
-//                    if (station.Length > 20) station = station.Substring(0, 20);
+            //            // 2. TERMINATED AT: Show ONLY Train Number, Train Name, and Status/Station Name (NO time, NO A/D, NO Platform)
+            //            if (isTerminated)
+            //            {
+            //                if (flipIndex == 0)
+            //                {
+            //                    return string.Format(
+            //                        "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
+            //                        trainNo, trainName, hasLocalizedStatus ? localizedStatus : "TERMINATED AT");
+            //                }
+            //                else
+            //                {
+            //                    string station = statusText;
+            //                    if (station.ToUpperInvariant().Contains("TERMINATED AT"))
+            //                    {
+            //                        station = station.Substring(station.ToUpperInvariant().IndexOf("TERMINATED AT") + "TERMINATED AT".Length).Trim();
+            //                        if (string.IsNullOrEmpty(station)) station = statusText;
+            //                    }
+            //                    if (station.Length > 20) station = station.Substring(0, 20);
 
-//                    return string.Format(
-//                        "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
-//                        trainNo, trainName, hasLocalizedStatus ? localizedStatus : station);
-//                }
-//            }
+            //                    return string.Format(
+            //                        "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
+            //                        trainNo, trainName, hasLocalizedStatus ? localizedStatus : station);
+            //                }
+            //            }
 
-//            // 3. DIVERTED VIA: Show ONLY Train Number, Train Name, and Status/Route (NO time, NO A/D, NO Platform)
-//            if (isDiverted)
-//            {
-//                if (flipIndex == 0)
-//                {
-//                    return string.Format(
-//                        "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
-//                        trainNo, trainName, hasLocalizedStatus ? localizedStatus : "DIVERTED VIA");
-//                }
-//                else
-//                {
-//                    string route = statusText;
-//                    if (route.ToUpperInvariant().Contains("DIVERTED VIA"))
-//                    {
-//                        route = route.Substring(route.ToUpperInvariant().IndexOf("DIVERTED VIA") + "DIVERTED VIA".Length).Trim();
-//                        if (string.IsNullOrEmpty(route)) route = statusText;
-//                    }
-//                    if (route.Length > 20) route = route.Substring(0, 20);
+            //            // 3. DIVERTED VIA: Show ONLY Train Number, Train Name, and Status/Route (NO time, NO A/D, NO Platform)
+            //            if (isDiverted)
+            //            {
+            //                if (flipIndex == 0)
+            //                {
+            //                    return string.Format(
+            //                        "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
+            //                        trainNo, trainName, hasLocalizedStatus ? localizedStatus : "DIVERTED VIA");
+            //                }
+            //                else
+            //                {
+            //                    string route = statusText;
+            //                    if (route.ToUpperInvariant().Contains("DIVERTED VIA"))
+            //                    {
+            //                        route = route.Substring(route.ToUpperInvariant().IndexOf("DIVERTED VIA") + "DIVERTED VIA".Length).Trim();
+            //                        if (string.IsNullOrEmpty(route)) route = statusText;
+            //                    }
+            //                    if (route.Length > 20) route = route.Substring(0, 20);
 
-//                    return string.Format(
-//                        "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
-//                        trainNo, trainName, hasLocalizedStatus ? localizedStatus : route);
-//                }
-//            }
+            //                    return string.Format(
+            //                        "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
+            //                        trainNo, trainName, hasLocalizedStatus ? localizedStatus : route);
+            //                }
+            //            }
 
             // 4. RESCHEDULED:
             // Frame 0 (first half of PTO): Show Train Number, Train Name, and RESCHEDULED status
@@ -2211,7 +2213,7 @@ namespace IPISv2.HealthStatusReport
             if (schDep.Length > W_SchDep) schDep = schDep.Substring(0, W_SchDep);
 
             string actualArr = ResolveActualTime(train.TrainNo, true, train.Eat);
-            string actualDep = ResolveActualTime(train.TrainNo, false, train.Edt); 
+            string actualDep = ResolveActualTime(train.TrainNo, false, train.Edt);
 
             string expTime = DetermineExpectedTime(
                 actualArr, train.Sat,
@@ -2282,6 +2284,24 @@ namespace IPISv2.HealthStatusReport
 
                 var activeTrains = _dbService.GetAllActiveBoards() ?? new List<SingleLineDisplayBoardData>();
                 _allActiveTrains = activeTrains;
+
+                // Read the same HSR data used by LEDSORT preview and associate it with each MLDB IP.
+                var hsrByIp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var hsrRows = _dbService.GetHSRList("MLDB") ?? new List<APILiveDataLog>();
+                foreach (var hsr in hsrRows.Where(x => x != null && !string.IsNullOrWhiteSpace(x.HSR))
+                                            .OrderByDescending(x => x.LogTime))
+                {
+                    // A direct MLDB report uses DeviceIP; a PDC-forwarded report can use DisplayIP.
+                    string deviceIp = hsr.DeviceIP?.Trim();
+                    string displayIp = hsr.DisplayIP?.Trim();
+
+                    if (!string.IsNullOrWhiteSpace(deviceIp) && !hsrByIp.ContainsKey(deviceIp))
+                        hsrByIp[deviceIp] = hsr.HSR.Trim();
+
+                    if (!string.IsNullOrWhiteSpace(displayIp) && !hsrByIp.ContainsKey(displayIp))
+                        hsrByIp[displayIp] = hsr.HSR.Trim();
+                }
+                _hsrByBoardIp = hsrByIp;
 
                 var tempBoardList = new List<SingleLineDisplayBoardData>();
                 var tempBoardLanguages = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -2448,8 +2468,11 @@ namespace IPISv2.HealthStatusReport
                     //if (boardPinged)
                     //    RenderBoardFrame(row.BoardPreview, row.Trains, row.BoardLines, fontSize);
                     // While the live rotation owns the board, don't redraw it from the DB rows (prevents the flash).
-                    if (boardPinged && !_liveRotationOwnsBoards)
-                        RenderBoardFrame(row.BoardPreview, row.Trains, row.BoardLines, fontSize);
+                    //!-------------------------------------------------------------!
+                    //Changes made by Vaibhav for debugging purpose to render the board frame even if the board is pinged and live rotation owns the board
+                     if (boardPinged && !_liveRotationOwnsBoards)//
+                    //!-------------------------------------------------------------!
+                    RenderBoardFrame(row.BoardPreview, row.Trains, row.BoardLines, fontSize);
                 }
             }
         }
@@ -2540,12 +2563,13 @@ namespace IPISv2.HealthStatusReport
                 int previewWidth = 1800;
                 var boardPreview = new MultiLineBoardPreview
                 {
+                    BoardIp = group?.FirstOrDefault()?.BoardIp?.Trim(),
                     BackColor = Color.FromArgb(20, 20, 20),
                     FaultColor = Color.FromArgb(244, 67, 54),
                     Location = new Point(0, 0),
                     Margin = new Padding(0),
                     OffColor = Color.FromArgb(60, 60, 60),
-                    OnColor = Color.FromArgb(76, 175, 80),
+                    OnColor = Color.White,
                     Size = new Size(previewWidth, previewHeight)
                 };
 
@@ -2695,6 +2719,11 @@ namespace IPISv2.HealthStatusReport
             }
 
             preview.SetLEDMatrix(matrix);
+            string boardIp = preview.BoardIp?.Trim();
+            string hsr = !string.IsNullOrEmpty(boardIp) && _hsrByBoardIp.TryGetValue(boardIp, out string faultData)
+                ? faultData
+                : string.Empty;
+            preview.SetFaults(hsr);
         }
 
         private string FormatTrainLineWithStatusFromData(SingleLineDisplayBoardData data)
@@ -3102,10 +3131,14 @@ namespace IPISv2.HealthStatusReport
     public class MultiLineBoardPreview : Panel
     {
         private bool[,] ledMatrix;
+        private bool[,] faultMatrix;
         private int rows = 96;
         private int cols = 672;
 
-        public Color OnColor { get; set; } = Color.FromArgb(76, 175, 80);
+        // Board IP is used to merge its HSR coordinates into the live text matrix.
+        public string BoardIp { get; set; }
+
+        public Color OnColor { get; set; } = Color.White;
         public Color OffColor { get; set; } = Color.FromArgb(60, 60, 60);
         public Color FaultColor { get; set; } = Color.FromArgb(244, 67, 54);
 
@@ -3122,6 +3155,7 @@ namespace IPISv2.HealthStatusReport
             this.rows = rows;
             this.cols = cols;
             this.ledMatrix = new bool[rows, cols];
+            this.faultMatrix = new bool[rows, cols];
             this.Invalidate();
         }
 
@@ -3132,6 +3166,58 @@ namespace IPISv2.HealthStatusReport
                 ledMatrix = (bool[,])matrix.Clone();
                 Invalidate();
             }
+        }
+
+        /// <summary>
+        /// Merges HSR open/short coordinates (for example O-L1R5C20#S-L1R6C21)
+        /// with the live text matrix. Coordinates are one-based, matching LEDSORT.
+        /// </summary>
+        public void SetFaults(string faultString)
+        {
+            faultMatrix = new bool[rows, cols];
+            if (string.IsNullOrWhiteSpace(faultString))
+            {
+                Invalidate();
+                return;
+            }
+
+            foreach (string item in faultString.Split(new[] { '#' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string fault = item.Trim();
+                int dash = fault.IndexOf('-');
+                if (dash < 0) continue;
+
+                string address = fault.Substring(dash + 1).Trim();
+                int l = address.IndexOf('L');
+                int r = address.IndexOf('R');
+                int c = address.IndexOf('C');
+                if (l < 0 || r <= l || c <= r) continue;
+
+                if (!int.TryParse(address.Substring(l + 1, r - l - 1), out int line) ||
+                    !int.TryParse(address.Substring(r + 1, c - r - 1), out int row) ||
+                    !int.TryParse(address.Substring(c + 1), out int col))
+                    continue;
+
+                // HSR addresses are one-based; each physical line contains 32 rows.
+                row -= 1;
+                col -= 1;
+                int matrixRow = (line - 1) * 32 + row;
+
+                if (line > 0 && row >= 0 && row < 32 &&
+                    matrixRow >= 0 && matrixRow < rows &&
+                    col >= 0 && col < cols)
+                {
+                    faultMatrix[matrixRow, col] = true;
+                }
+            }
+
+            Invalidate();
+        }
+
+        public void ClearFaults()
+        {
+            faultMatrix = new bool[rows, cols];
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -3186,6 +3272,30 @@ namespace IPISv2.HealthStatusReport
                         using (var ledBrush = new SolidBrush(OffColor))
                         {
                             g.FillEllipse(ledBrush, x, y, size, size);
+                        }
+                    }
+                }
+            }
+
+            // Draw a black X over each faulty LED.
+            if (faultMatrix != null)
+            {
+                using (Pen cross = new Pen(FaultColor, Math.Max(1.2f, size * 0.65f)))
+                {
+                    cross.StartCap = cross.EndCap = LineCap.Square;
+
+                    for (int row = 0; row < rows; row++)
+                    {
+                        for (int col = 0; col < cols; col++)
+                        {
+                            if (!faultMatrix[row, col]) continue;
+
+                            float cx = col * pixelW + pixelW / 2f;
+                            float cy = row * pixelH + pixelH / 2f;
+                            float radius = Math.Max(2f, size * 0.8f);
+
+                            g.DrawLine(cross, cx - radius, cy - radius, cx + radius, cy + radius);
+                            g.DrawLine(cross, cx - radius, cy + radius, cx + radius, cy - radius);
                         }
                     }
                 }

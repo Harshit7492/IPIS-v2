@@ -36,6 +36,11 @@ namespace IPISv2.HealthStatusReport
         // Per-train rows straight from the database, used to resolve ACTUAL_* times
         // for whichever train is currently on screen.
         private List<SingleLineDisplayBoardData> _allActiveTrains = new List<SingleLineDisplayBoardData>();
+
+        // HSR fault data is cached per board IP and overlaid on the same live LED preview.
+        private Dictionary<string, string> _faultDataByBoardIp =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         private int _calculatedHeight = 245;
 
         private class BoardRowControls
@@ -49,6 +54,7 @@ namespace IPISv2.HealthStatusReport
 
             // ✅ cache the last text rendered so we can skip redundant repaints
             public string LastRenderedText { get; set; }
+            public string LastRenderedFaultString { get; set; }
         }
 
         private readonly List<BoardRowControls> _dynamicRows = new List<BoardRowControls>();
@@ -115,6 +121,55 @@ namespace IPISv2.HealthStatusReport
             await ProcessAndBroadcastLCDTVLiveDataAsync();
         }
 
+        /// <summary>
+        /// Loads the latest SLDB HSR rows. Each board is matched by DeviceIP or DisplayIP.
+        /// </summary>
+        private List<APILiveDataLog> LoadSLDBHSRRows()
+        {
+            try
+            {
+                return _dbService.GetHSRList("SLDB") ?? new List<APILiveDataLog>();
+            }
+            catch (Exception ex)
+            {
+                LogManager.LoggerService.Logger.Error(ex, "Error loading SLDB HSR fault data.");
+                return new List<APILiveDataLog>();
+            }
+        }
+
+        private static bool IsHsrAllOk(string hsr)
+        {
+            string letters = new string((hsr ?? string.Empty).Where(char.IsLetter).ToArray());
+            return letters.Equals("ALLOK", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string GetHSRFaultForIp(string boardIp, List<APILiveDataLog> hsrRows)
+        {
+            string ip = boardIp?.Trim();
+            if (string.IsNullOrWhiteSpace(ip) || hsrRows == null)
+                return string.Empty;
+
+            var latest = hsrRows
+                .Where(h => h != null &&
+                    (string.Equals(h.DeviceIP?.Trim(), ip, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(h.DisplayIP?.Trim(), ip, StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(h => h.LogTime)
+                .FirstOrDefault();
+
+            if (latest == null || string.IsNullOrWhiteSpace(latest.HSR) || IsHsrAllOk(latest.HSR))
+                return string.Empty;
+
+            return latest.HSR.Trim();
+        }
+
+        private string GetFaultStringForBoard(string boardIp)
+        {
+            string ip = boardIp?.Trim() ?? string.Empty;
+            return ip.Length > 0 && _faultDataByBoardIp.TryGetValue(ip, out string faults)
+                ? faults
+                : string.Empty;
+        }
+
         public void LoadActiveBoardData()
         {
             try
@@ -127,6 +182,26 @@ namespace IPISv2.HealthStatusReport
 
                 var activeTrains = _dbService.GetAllActiveBoards() ?? new List<SingleLineDisplayBoardData>();
                 _allActiveTrains = activeTrains;
+
+                // Load HSR once per refresh and keep short/open fault coordinates per board IP.
+                var hsrRows = LoadSLDBHSRRows();
+                var tempFaultCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var setting in installedSettings)
+                {
+                    string ip = setting.BOARD_IP?.Trim() ?? string.Empty;
+                    if (ip.Length > 0 && !tempFaultCache.ContainsKey(ip))
+                        tempFaultCache[ip] = GetHSRFaultForIp(ip, hsrRows);
+                }
+
+                foreach (var train in activeTrains)
+                {
+                    string ip = train.BoardIp?.Trim() ?? string.Empty;
+                    if (ip.Length > 0 && !tempFaultCache.ContainsKey(ip))
+                        tempFaultCache[ip] = GetHSRFaultForIp(ip, hsrRows);
+                }
+
+                _faultDataByBoardIp = tempFaultCache;
 
                 var tempBoardList = new List<SingleLineDisplayBoardData>();
                 var tempBoardLanguages = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -339,13 +414,18 @@ namespace IPISv2.HealthStatusReport
                     string displayText = GetBoardDisplayText(board);
                     int fontSize = board.FontSize ?? 13;
 
-                    if (string.Equals(row.LastRenderedText, displayText, StringComparison.Ordinal))
-                        continue;
+                    string faultString = GetFaultStringForBoard(board.BoardIp);
+                    bool textChanged = !string.Equals(row.LastRenderedText, displayText, StringComparison.Ordinal);
+                    bool faultsChanged = !string.Equals(row.LastRenderedFaultString, faultString, StringComparison.Ordinal);
 
+                    if (!textChanged && !faultsChanged)
+                        continue;
+                    //!------------------------------Below commented for debug only-----------------------------------!
                     if (row.BoardPreview != null && IsHostReachable(board.BoardIp))
                     {
-                        RenderBoardFrame(row.BoardPreview, displayText, fontSize);
+                        RenderBoardFrame(row.BoardPreview, displayText, fontSize, LANG_ENGLISH, faultString);
                         row.LastRenderedText = displayText;
+                        row.LastRenderedFaultString = faultString;
                     }
                 }
             }
@@ -448,7 +528,8 @@ namespace IPISv2.HealthStatusReport
                     TrainInfoLabel = trainInfoLabel,
                     ScrollPanel = scrollPanel,
                     BoardPreview = boardPreview,
-                    LastRenderedText = null
+                    LastRenderedText = null,
+                    LastRenderedFaultString = null
                 });
             }
 
@@ -505,7 +586,7 @@ namespace IPISv2.HealthStatusReport
                 Location = new Point(0, 0),
                 Margin = new Padding(0),
                 OffColor = Color.FromArgb(60, 60, 60),
-                OnColor = Color.FromArgb(76, 175, 80),
+                OnColor = Color.White,
                 Size = new Size(4704, 224)
             };
         }
@@ -608,7 +689,12 @@ namespace IPISv2.HealthStatusReport
             );
         }
 
-        private void RenderBoardFrame(SingleLineBoardPreview preview, string displayText, int fontSize, string language = LANG_ENGLISH)
+        private void RenderBoardFrame(
+            SingleLineBoardPreview preview,
+            string displayText,
+            int fontSize,
+            string language = LANG_ENGLISH,
+            string faultString = null)
         {
             int width = BOARD_WIDTH;
             int height = BOARD_HEIGHT;
@@ -645,6 +731,12 @@ namespace IPISv2.HealthStatusReport
             }
 
             preview.SetLEDMatrix(matrix);
+
+            // Overlay short (S) and open (O) fault coordinates on this live text frame.
+            if (!string.IsNullOrWhiteSpace(faultString))
+                preview.SetFaults(faultString);
+            else
+                preview.ClearFaults();
         }
 
         private void ClearBoardPreview(SingleLineBoardPreview preview)
@@ -890,15 +982,18 @@ namespace IPISv2.HealthStatusReport
         /// </summary>
         private void ShowTextOnBoardRow(BoardRowControls row, string text, int fontSize, string language, bool boardPinged)
         {
+            string faultString = GetFaultStringForBoard(row.BoardData?.BoardIp);
             bool textChanged = !string.Equals(row.LastRenderedText, text, StringComparison.Ordinal);
+            bool faultsChanged = !string.Equals(row.LastRenderedFaultString, faultString, StringComparison.Ordinal);
 
             Action update = () =>
             {
                 SetLabelTextIfChanged(row.TrainInfoLabel, text);
-                if (boardPinged && textChanged)
+                if (boardPinged && (textChanged || faultsChanged))
                 {
-                    RenderBoardFrame(row.BoardPreview, text, fontSize, language);
+                    RenderBoardFrame(row.BoardPreview, text, fontSize, language, faultString);
                     row.LastRenderedText = text;
+                    row.LastRenderedFaultString = faultString;
                 }
             };
 
@@ -1450,12 +1545,16 @@ namespace IPISv2.HealthStatusReport
     public class SingleLineBoardPreview : Panel
     {
         private bool[,] ledMatrix;
+        private bool[,] faultMatrix;
         private int rows = 32;
         private int cols = 672;
 
-        public Color OnColor { get; set; } = Color.FromArgb(255, 193, 7);
+        public Color OnColor { get; set; } = Color.White;
         public Color OffColor { get; set; } = Color.FromArgb(60, 60, 60);
-        public Color FaultColor { get; set; } = Color.FromArgb(244, 67, 54);
+        public Color FaultColor { get; set; } = Color.Black;
+
+        // true: HSR R1C1 is the first LED (top-left); false: R0C0 is the first LED.
+        public bool OneBasedAddress { get; set; } = true;
 
         public SingleLineBoardPreview()
         {
@@ -1464,15 +1563,73 @@ namespace IPISv2.HealthStatusReport
             DoubleBuffered = true;
             ResizeRedraw = true;
             ledMatrix = new bool[rows, cols];
+            faultMatrix = new bool[rows, cols];
         }
 
         public void SetLEDMatrix(bool[,] matrix)
         {
-            if (matrix.GetLength(0) == rows && matrix.GetLength(1) == cols)
+            if (matrix != null && matrix.GetLength(0) == rows && matrix.GetLength(1) == cols)
             {
                 ledMatrix = (bool[,])matrix.Clone();
                 Invalidate();
             }
+        }
+
+        /// <summary>
+        /// HSR format: S-L1R10C15#O-L1R20C400.
+        /// S = short circuit; O = open circuit. Both are marked with a black X.
+        /// </summary>
+        public void SetFaults(string faultString)
+        {
+            faultMatrix = new bool[rows, cols];
+
+            if (string.IsNullOrWhiteSpace(faultString))
+            {
+                Invalidate();
+                return;
+            }
+
+            foreach (string item in faultString.Split(new[] { '#' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string fault = item.Trim();
+                int dashIndex = fault.IndexOf('-');
+                if (dashIndex < 0)
+                    continue;
+
+                string address = fault.Substring(dashIndex + 1).Trim();
+                int lIndex = address.IndexOf('L');
+                int rIndex = address.IndexOf('R');
+                int cIndex = address.IndexOf('C');
+
+                if (lIndex < 0 || rIndex <= lIndex || cIndex <= rIndex)
+                    continue;
+
+                string lineText = address.Substring(lIndex + 1, rIndex - lIndex - 1);
+                string rowText = address.Substring(rIndex + 1, cIndex - rIndex - 1);
+                string colText = address.Substring(cIndex + 1);
+
+                if (!int.TryParse(lineText, out int line) ||
+                    !int.TryParse(rowText, out int row) ||
+                    !int.TryParse(colText, out int col))
+                    continue;
+
+                if (OneBasedAddress)
+                {
+                    row--;
+                    col--;
+                }
+
+                if (line == 1 && row >= 0 && row < rows && col >= 0 && col < cols)
+                    faultMatrix[row, col] = true;
+            }
+
+            Invalidate();
+        }
+
+        public void ClearFaults()
+        {
+            faultMatrix = new bool[rows, cols];
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1482,13 +1639,10 @@ namespace IPISv2.HealthStatusReport
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
             using (var bgBrush = new SolidBrush(Color.FromArgb(15, 15, 20)))
-            {
                 g.FillRectangle(bgBrush, ClientRectangle);
-            }
 
             float pixelW = (float)Width / cols;
             float pixelH = (float)Height / rows;
-
             float size = Math.Min(pixelW, pixelH) * 0.65f;
             if (size < 1.5f) size = 1.5f;
 
@@ -1497,29 +1651,44 @@ namespace IPISv2.HealthStatusReport
                 for (int col = 0; col < cols; col++)
                 {
                     const float margin = 0.2f;
-
                     float x = col * pixelW + margin;
                     float y = row * pixelH + margin;
 
-                    bool isActive = ledMatrix[row, col];
-
-                    if (isActive)
+                    if (ledMatrix[row, col])
                     {
-                        using (var glowBrush = new SolidBrush(Color.FromArgb(60, OnColor)))
-                        {
+                        using (var glowBrush = new SolidBrush(Color.FromArgb(60, Color.White)))
                             g.FillEllipse(glowBrush, x - 1f, y - 1f, size + 2, size + 1);
-                        }
-                        using (var ledBrush = new SolidBrush(OnColor))
-                        {
+
+                        // Force pure white for all active text pixels.
+                        using (var ledBrush = new SolidBrush(Color.White))
                             g.FillEllipse(ledBrush, x, y, size, size);
-                        }
                     }
                     else
                     {
                         using (var ledBrush = new SolidBrush(OffColor))
-                        {
                             g.FillEllipse(ledBrush, x, y, size, size);
-                        }
+                    }
+                }
+            }
+
+            // Faults are painted over the live text matrix, not in a separate preview.
+            using (var crossPen = new Pen(FaultColor, Math.Max(1.2f, size * 0.65f)))
+            {
+                crossPen.StartCap = crossPen.EndCap = LineCap.Square;
+
+                for (int row = 0; row < rows; row++)
+                {
+                    for (int col = 0; col < cols; col++)
+                    {
+                        if (!faultMatrix[row, col])
+                            continue;
+
+                        float cx = col * pixelW + 0.2f + size / 2f;
+                        float cy = row * pixelH + 0.2f + size / 2f;
+                        float radius = Math.Max(2f, size * 0.8f);
+
+                        g.DrawLine(crossPen, cx - radius, cy - radius, cx + radius, cy + radius);
+                        g.DrawLine(crossPen, cx - radius, cy + radius, cx + radius, cy - radius);
                     }
                 }
             }
@@ -1527,7 +1696,7 @@ namespace IPISv2.HealthStatusReport
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            // Override to prevent flicker
+            // Override to prevent flicker.
         }
     }
 
@@ -1642,7 +1811,7 @@ namespace IPISv2.HealthStatusReport
             return $"{trainNumber,-8} {trainName,-25} {text}";
         }
 
-        public static string FormatSpecialStatusTrain( string trainNumber, string trainName, string statusText)
+        public static string FormatSpecialStatusTrain(string trainNumber, string trainName, string statusText)
         {
             if (string.IsNullOrEmpty(trainNumber))
             {

@@ -23,6 +23,8 @@
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="NAudio.Core" Version="2.2.1" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="OpenCvSharp4" Version="4.10.0.20240616" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.10.0.20240616" />
     <!-- Native pdfium (x64 only). ExcludeAssets="build" stops the package's .props from
          copying pdfium.dll into an "x64\" subfolder; it is copied next to the exe below. -->
     <PackageReference Include="PdfiumViewer.Native.x86_64.v8-xfa" Version="2018.4.8.256" ExcludeAssets="build" GeneratePathProperty="true" />
