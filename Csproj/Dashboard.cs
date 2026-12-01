@@ -45,6 +45,13 @@ namespace IPIS
         bool _capServerOk;   // set by the CapStatusAlert event: true when the CAP server returned data
         bool _ntesOk;        // set by the NtesUpdatedAlert event: true after a successful NTES update
         Image imgDotGreen;
+        const string MASTER_IP = "10.0.0.253";
+        const string CLIENT_IP = "10.0.0.254";
+        bool _masterOk;      // true when MASTER_IP pings
+        bool _clientOk;      // true when CLIENT_IP pings
+        private System.Windows.Forms.Timer _masterClientTimer;
+        private bool _isMasterClientRunning = false;
+
 
         public Dashboard()
         {
@@ -357,7 +364,9 @@ namespace IPIS
 
             lblDateTime.Text = DateTime.Now.ToString("MMMM dd, yyyy - hh:mm:ss tt");
             LoggerService.Logger.Information("IPIS STARTED!" + DateTime.Now);
-            lblActive.Text = GlobalData._lstAdminSetting.Ismaster == 1 ? "CDC MASTER ACTIVE" : "CDC SLAVE ACTIVE";
+            //lblActive.Text = GlobalData._lstAdminSetting.Ismaster == 1 ? "CDC MASTER ACTIVE" : "CDC SLAVE ACTIVE";
+            lblActive.Text = string.Empty;      // text and dots are drawn in lblActive_PaintDot
+            StartMasterClientMonitor();
             string stationName = GlobalData._lstAdminSetting.RUNNING_STATION_NAME;
             lblStationName.Text = stationName + " STATION PASSENGER INFORMATION SYSTEM";
             lblMode.Text = GlobalData._lstAdminSetting.IsNtesAutoUpdate == true ? "(COPILOT)" : "(MANUAL)";
@@ -599,9 +608,37 @@ namespace IPIS
 
         // Draws the green dot just after lblActive's centred text, so it follows the text
         // when it changes between CDC MASTER ACTIVE and CDC SLAVE ACTIVE.
+        // Draws:  MASTER ●   CLIENT ●   (green = ping OK, red = no reply)
         private void lblActive_PaintDot(object sender, PaintEventArgs e)
         {
-            DrawDotAfterText(lblActive, imgDotGreen, e.Graphics);
+            Graphics g = e.Graphics;
+            Label label = lblActive;
+
+            Image dotMaster = _masterOk ? imgDotGreen : imgRedDot;
+            Image dotClient = _clientOk ? imgDotGreen : imgRedDot;
+            if (dotMaster == null || dotClient == null) return;
+
+            const string masterText = "MASTER";
+            const string clientText = "CLIENT";
+            const int gap = 4;        // text -> dot
+            const int spacing = 24;   // MASTER dot -> CLIENT text
+            TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+
+            Size mSize = TextRenderer.MeasureText(g, masterText, label.Font, Size.Empty, flags);
+            Size cSize = TextRenderer.MeasureText(g, clientText, label.Font, Size.Empty, flags);
+
+            int total = mSize.Width + gap + dotMaster.Width + spacing + cSize.Width + gap + dotClient.Width;
+            int x = Math.Max(0, (label.ClientSize.Width - total) / 2);
+            int textY = (label.ClientSize.Height - mSize.Height) / 2;
+
+            TextRenderer.DrawText(g, masterText, label.Font, new Point(x, textY), label.ForeColor, flags);
+            x += mSize.Width + gap;
+            g.DrawImage(dotMaster, x, (label.ClientSize.Height - dotMaster.Height) / 2, dotMaster.Width, dotMaster.Height);
+            x += dotMaster.Width + spacing;
+
+            TextRenderer.DrawText(g, clientText, label.Font, new Point(x, textY), label.ForeColor, flags);
+            x += cSize.Width + gap;
+            g.DrawImage(dotClient, x, (label.ClientSize.Height - dotClient.Height) / 2, dotClient.Width, dotClient.Height);
         }
 
         // CAP : green dot when the last CAP server check returned data, red until then or when it did not.
@@ -800,6 +837,7 @@ namespace IPIS
          
             ApiServiceManager.StopApiService(TimeSpan.FromSeconds(1), onlyIfStartedByApplication: true);
             base.OnFormClosing(e);
+            _masterClientTimer?.Stop();
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -934,6 +972,43 @@ namespace IPIS
                 {
                     tabControl_main.Invalidate(tabControl_main.GetTabRect(oldIndex));
                 }
+            }
+        }
+
+        private void StartMasterClientMonitor()
+        {
+            if (_masterClientTimer != null) return;
+
+            _masterClientTimer = new System.Windows.Forms.Timer { Interval = 10000 };   // check every 10 s
+            _masterClientTimer.Tick += async (s, e) => await CheckMasterClientAsync();
+            _masterClientTimer.Start();
+
+            _ = CheckMasterClientAsync();   // first check immediately
+        }
+
+        private async Task CheckMasterClientAsync()
+        {
+            if (_isMasterClientRunning) return;
+            _isMasterClientRunning = true;
+            try
+            {
+                var masterTask = PingHelper.PingWithRetryAsync(MASTER_IP);
+                var clientTask = PingHelper.PingWithRetryAsync(CLIENT_IP);
+                await Task.WhenAll(masterTask, clientTask);
+
+                _masterOk = masterTask.Result.IsSuccess;
+                _clientOk = clientTask.Result.IsSuccess;
+
+                if (!lblActive.IsDisposed)
+                    lblActive.Invalidate();
+            }
+            catch (Exception ex)
+            {
+                LoggerService.Logger.Error(ex, ex.Message);
+            }
+            finally
+            {
+                _isMasterClientRunning = false;
             }
         }
 

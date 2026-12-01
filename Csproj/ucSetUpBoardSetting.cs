@@ -15,7 +15,7 @@ namespace IPIS
         public List<string> lstdisplayBoardswithPDC = new List<string>
                         {"----Select Display Board----","Platform Data Controller",
                             "Single Line/Platform Board","Multiline Display Board",
-                            "At a Glance Display Board","Video Display Board","Advance Video Display Board"};
+                            "At a Glance Display Board","Video Display Board","Advance Video Display Board","TVD"};
 
         public List<string> lstdisplayBoardsOnly = new List<string>
                         {"----Select Display Board----",
@@ -229,6 +229,8 @@ namespace IPIS
                 _boardtype = "VDB";
             else if (selectedboardType == "Platform Data Controller")
                 _boardtype = "PDC";
+            else if (selectedboardType == "TVD")
+                _boardtype = "TVD";
             Appdata.currentnodename = selectedboardType;
             Appdata.boardtype = _boardtype;
             TreeNode selectedNode = treeViewPort.SelectedNode;
@@ -293,7 +295,8 @@ namespace IPIS
                     Appdata.boardtype = "PDC";
                 else if (NodeName.Equals("Single Line/Platform Board", StringComparison.OrdinalIgnoreCase))
                     Appdata.boardtype = "PDC";
-
+                else if (NodeName.Equals("TVD", StringComparison.OrdinalIgnoreCase))
+                    Appdata.boardtype = "TVD";
 
                 ResetAllNodeStyles(treeViewPort.Nodes);
                 if (NodeName.ToLower().Contains("vacant"))
@@ -395,7 +398,12 @@ namespace IPIS
                     var ucAdvanceVideo = new ucSingleLineBoardSetting();
                     ucAdvanceVideo.OnEvent += UcPDC_OnEvent;
                     return ucAdvanceVideo;
-
+                case "TVD":
+                    Appdata.boardtype = "TVD";
+                    Appdata.boardName = boardType;
+                    var ucTVD = new ucTVDBoardSetting();
+                    ucTVD.OnEvent += UcPDC_OnEvent;
+                    return ucTVD;
 
                 default:
                     return null;

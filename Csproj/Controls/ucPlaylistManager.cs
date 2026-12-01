@@ -1,14 +1,11 @@
 using DataBaseHandler;
 using DataModel;
 using Global_Data;
-using IPISv2;
 using IPISv2.Controls;
 using LogManager;
-using System;
-using System.Collections.Generic;
+
 using System.Data;
-using System.Drawing;
-using System.Windows.Forms;
+
 
 namespace IPIS
 {
@@ -16,7 +13,6 @@ namespace IPIS
     {
         private int _editingPlaylistId = -1;
         private List<int> _currentPlaylistItemIds = new List<int>();
-        private bool _isFormLoading = false;
 
         string userId = GlobalData.CurrentUserId;
         string userName = GlobalData.CurrentUserName;
@@ -24,7 +20,6 @@ namespace IPIS
         public ucPlaylistManager()
         {
             InitializeComponent();
-            BindTVLineCount();
             Load += ucPlaylistManager_Load;
             cmbRepeat.SelectedIndex = 0;
             cmbPlaylistType.SelectedIndex = -1;
@@ -119,90 +114,31 @@ namespace IPIS
 
         private void FillPlaylistForm(DataGridViewRow row)
         {
-            // Suppress side effects from cmbPlaylistType_SelectedIndexChanged
-            // while we programmatically populate the form for a saved playlist.
-            _isFormLoading = true;
-            try
-            {
-                txtPlaylistName.Text =
-                    row.Cells["PlaylistName"].Value?.ToString() ?? "";
+            txtPlaylistName.Text =
+                row.Cells["PlaylistName"].Value?.ToString() ?? "";
 
-                chkPlaylistActive.Checked =
-                    Convert.ToBoolean(row.Cells["IsActive"].Value);
+            chkPlaylistActive.Checked =
+                Convert.ToBoolean(row.Cells["IsActive"].Value);
 
-                cmbRepeat.Text =
-                    row.Cells["Repeat"].Value?.ToString() ?? "1";
+            cmbRepeat.Text =
+                row.Cells["Repeat"].Value?.ToString() ?? "1";
 
-                dtpStartDateTime.Value =
-                    ToDateOrDefault(
-                        row.Cells["StartDateTime"].Value,
-                        DateTime.Now
-                    );
-
-                dtpEndDateTime.Value =
-                    ToDateOrDefault(
-                        row.Cells["EndDateTime"].Value,
-                        DateTime.Now.AddHours(1)
-                    );
-
-                string playlistType =
-                    row.Cells["PlaylistType"].Value?.ToString()?.Trim() ?? "";
-
-                cmbPlaylistType.Text = playlistType;
-
-                bool isTV = playlistType.Equals(
-                    "TV",
-                    StringComparison.OrdinalIgnoreCase
+            dtpStartDateTime.Value =
+                ToDateOrDefault(
+                    row.Cells["StartDateTime"].Value,
+                    DateTime.Now
                 );
 
-                lblTVLineCount.Visible = isTV;
-                cmbTVLineCount.Visible = isTV;
+            dtpEndDateTime.Value =
+                ToDateOrDefault(
+                    row.Cells["EndDateTime"].Value,
+                    DateTime.Now.AddHours(1)
+                );
 
-                if (isTV)
-                {
-                    string tvLineCount = "4";
+            string playlistType =
+                row.Cells["PlaylistType"].Value?.ToString()?.Trim() ?? "";
 
-                    // Get actual value from bound DataTable
-                    if (row.DataBoundItem is DataRowView drv &&
-                        drv.Row.Table.Columns.Contains("TVLineCount") &&
-                        drv["TVLineCount"] != DBNull.Value)
-                    {
-                        tvLineCount = drv["TVLineCount"]
-                            .ToString()
-                            .Trim();
-                    }
-
-                    SelectTVLineCount(tvLineCount);
-                }
-                else
-                {
-                    cmbTVLineCount.SelectedIndex = -1;
-                }
-            }
-            finally
-            {
-                _isFormLoading = false;
-            }
-        }
-
-        private void SelectTVLineCount(string rawValue)
-        {
-            int index = cmbTVLineCount.FindStringExact(rawValue);
-
-            if (index < 0 && int.TryParse(rawValue, out int numericValue))
-            {
-                for (int i = 0; i < cmbTVLineCount.Items.Count; i++)
-                {
-                    if (int.TryParse(cmbTVLineCount.Items[i].ToString(), out int itemValue) &&
-                        itemValue == numericValue)
-                    {
-                        index = i;
-                        break;
-                    }
-                }
-            }
-
-            cmbTVLineCount.SelectedIndex = index >= 0 ? index : 0;
+            cmbPlaylistType.Text = playlistType;
         }
 
         private DateTime ToDateOrDefault(object value, DateTime fallback)
@@ -557,10 +493,6 @@ namespace IPIS
                 itemIds = string.Join(",", _currentPlaylistItemIds);
             }
 
-            // Only persist a TVLineCount for TV playlists; for OVD it's meaningless.
-            bool isTV = cmbPlaylistType.Text.Equals("TV", StringComparison.OrdinalIgnoreCase);
-            string tvLineCount = isTV ? cmbTVLineCount.Text : null;
-
             return new TrueColorPlaylist
             {
                 ID = isNew ? 0 : _editingPlaylistId,
@@ -573,7 +505,7 @@ namespace IPIS
                 ItemIDs = itemIds,
                 UserId = userId,
                 UserName = userName,
-                TVLineCount = tvLineCount
+                TVLineCount = null
             };
         }
 
@@ -734,26 +666,14 @@ namespace IPIS
 
         private void ClearPlaylistForm()
         {
-            _isFormLoading = true;
-            try
-            {
-                _editingPlaylistId = -1;
-                txtPlaylistName.Clear();
-                cmbPlaylistType.SelectedIndex = -1;
-                chkPlaylistActive.Checked = false;
-                cmbRepeat.SelectedIndex = 0;
-                dtpStartDateTime.Value = DateTime.Now;
-                dtpEndDateTime.Value = DateTime.Now.AddHours(1);
-                btnSavePlaylist.Text = "Save";
-
-                cmbTVLineCount.SelectedIndex = -1;
-                lblTVLineCount.Visible = false;
-                cmbTVLineCount.Visible = false;
-            }
-            finally
-            {
-                _isFormLoading = false;
-            }
+            _editingPlaylistId = -1;
+            txtPlaylistName.Clear();
+            cmbPlaylistType.SelectedIndex = -1;
+            chkPlaylistActive.Checked = false;
+            cmbRepeat.SelectedIndex = 0;
+            dtpStartDateTime.Value = DateTime.Now;
+            dtpEndDateTime.Value = DateTime.Now.AddHours(1);
+            btnSavePlaylist.Text = "Save";
 
             dataGridViewPlaylistItems.DataSource = null;
             _currentPlaylistItemIds.Clear();
@@ -783,51 +703,6 @@ namespace IPIS
                 parts.Add(row["MessageRegional"].ToString().Trim());
 
             return string.Join(" | ", parts);
-        }
-
-        private void cmbPlaylistType_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            bool isTV = cmbPlaylistType.Text.Equals(
-                "TV",
-                StringComparison.OrdinalIgnoreCase
-            );
-
-            lblTVLineCount.Visible = isTV;
-            cmbTVLineCount.Visible = isTV;
-
-            // While FillPlaylistForm is loading a saved playlist, it will set
-            // the correct TVLineCount itself right after this event fires.
-            // Don't let this handler override that with the "new playlist" default.
-            if (_isFormLoading)
-                return;
-
-            if (!isTV)
-            {
-                cmbTVLineCount.SelectedIndex = -1;
-                return;
-            }
-
-            // Only default when no value exists (i.e. user just switched to TV).
-            if (cmbTVLineCount.SelectedIndex < 0)
-            {
-                cmbTVLineCount.SelectedIndex = 0; // 4
-            }
-        }
-
-        private void BindTVLineCount()
-        {
-            cmbTVLineCount.Items.Clear();
-
-            cmbTVLineCount.Items.AddRange(new object[]
-            {
-                "4",
-                "5",
-                "6",
-                "7",
-                "8"
-            });
-
-            cmbTVLineCount.DropDownStyle = ComboBoxStyle.DropDownList;
         }
     }
 }

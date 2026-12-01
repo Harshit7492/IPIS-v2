@@ -551,9 +551,6 @@ namespace IPIS
             txtMessageHindi.Clear();
             txtMessageRegional.Clear();
 
-            chkDisplayStatus.Checked = true;
-            chkBottomMessage.Checked = false;
-            chkShowTime.Checked = false;
             numPlayDuration.Value = 10;
             numPlayTimes.Value = 1;
         }
@@ -585,9 +582,6 @@ namespace IPIS
             txtFilePath.Enabled = showFile;
             btnBrowse.Enabled = showFile;
             gbMessageInfo.Enabled = showMessage;
-
-            chkDisplayStatus.Enabled = showMessage;
-            chkBottomMessage.Enabled = showMessage;
         }
 
         private void ApplyCombinedMessage(string raw)
@@ -638,10 +632,6 @@ namespace IPIS
                 {
                     ApplyCombinedMessage(GetString(row, "MessageDetails"));
                 }
-
-                chkDisplayStatus.Checked = GetBool(row, "DisplayStatus", true);
-                chkBottomMessage.Checked = GetBool(row, "BottomMessage", false);
-                chkShowTime.Checked = GetBool(row, "ShowTime", false);
 
                 numPlayDuration.Value = Clamp(
                     GetDecimal(row, "PlayDuration", numPlayDuration.Value),
@@ -830,9 +820,9 @@ namespace IPIS
                     PlayDuration = Convert.ToInt32(numPlayDuration.Value),
                     RepeatCount = Convert.ToInt32(numPlayTimes.Value),
                     IsDeleted = 0,
-                    DisplayStatus = chkDisplayStatus.Checked,
-                    BottomMessage = chkBottomMessage.Checked,
-                    ShowTime = chkShowTime.Checked,
+                    DisplayStatus = true,
+                    BottomMessage = false,
+                    ShowTime = false,
                     UserId = GlobalData.CurrentUserId,
                     UserName = GlobalData.CurrentUserName
                 };
