@@ -5,10 +5,49 @@ using LogManager;
 using System.Data;
 using System.Data.SqlClient;
 using System.Globalization;
+using System.Reflection;
 namespace DataBaseHandler
 {
     public static class _dbService
     {
+        private static readonly Dictionary<string, string> BoardSettingColumnAliases = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["showcoach"] = nameof(BoardSettingInfo.ShowCoaches),
+            ["showmanualmessage"] = nameof(BoardSettingInfo.ShowManualMessages),
+            ["tvlines"] = nameof(BoardSettingInfo.TVLineCount),
+            ["nooflines"] = nameof(BoardSettingInfo.TVLineCount),
+            ["noofline"] = nameof(BoardSettingInfo.TVLineCount)
+        };
+
+        static _dbService()
+        {
+            SqlMapper.SetTypeMap(
+                typeof(BoardSettingInfo),
+                new CustomPropertyTypeMap(typeof(BoardSettingInfo), ResolveBoardSettingInfoProperty));
+        }
+
+        private static PropertyInfo ResolveBoardSettingInfoProperty(Type type, string columnName)
+        {
+            if (string.IsNullOrWhiteSpace(columnName))
+                return null;
+
+            PropertyInfo[] props = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            PropertyInfo exact = props.FirstOrDefault(p => string.Equals(p.Name, columnName, StringComparison.OrdinalIgnoreCase));
+            if (exact != null)
+                return exact;
+
+            string normalized = columnName.Replace("_", string.Empty).Replace(" ", string.Empty);
+            if (BoardSettingColumnAliases.TryGetValue(normalized, out string aliasTarget))
+            {
+                PropertyInfo aliased = props.FirstOrDefault(p => string.Equals(p.Name, aliasTarget, StringComparison.OrdinalIgnoreCase));
+                if (aliased != null)
+                    return aliased;
+            }
+
+            return props.FirstOrDefault(p =>
+                string.Equals(p.Name.Replace("_", string.Empty), normalized, StringComparison.OrdinalIgnoreCase));
+        }
+
         public static string SaveOrUpdateBoardSetting(BoardSetting _boardSetting)
         {
             try
@@ -42,7 +81,10 @@ namespace DataBaseHandler
                         _boardSetting.Intensity,
                         _boardSetting.RST_Soft_Reset,
                         _boardSetting.DTO,
-                        _boardSetting.MODULE_IPS
+                        _boardSetting.MODULE_IPS,
+                        _boardSetting.ShowTime,
+                        _boardSetting.ShowCoaches,
+                        _boardSetting.ShowManualMessages
                     };
                     string result = conn.QueryFirstOrDefault<string>("USP_SAVE_UPDATE_BOARDSETTING", param, commandType: CommandType.StoredProcedure);
                     return result;

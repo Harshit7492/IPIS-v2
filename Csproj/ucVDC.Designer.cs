@@ -30,9 +30,6 @@ namespace IPIS
             btnBrowse = new Button();
             gbPlayInfo = new GroupBox();
             tableLayoutPlay = new TableLayoutPanel();
-            chkDisplayStatus = new CheckBox();
-            chkBottomMessage = new CheckBox();
-            chkShowTime = new CheckBox();
             playDurationPanel = new FlowLayoutPanel();
             lblPlayDuration = new Label();
             numPlayDuration = new NumericUpDown();
@@ -248,66 +245,17 @@ namespace IPIS
             tableLayoutPlay.ColumnCount = 2;
             tableLayoutPlay.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             tableLayoutPlay.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            tableLayoutPlay.Controls.Add(chkDisplayStatus, 0, 0);
-            tableLayoutPlay.Controls.Add(chkBottomMessage, 1, 0);
-            tableLayoutPlay.Controls.Add(chkShowTime, 0, 1);
-            tableLayoutPlay.Controls.Add(playDurationPanel, 1, 1);
-            tableLayoutPlay.Controls.Add(playTimesPanel, 0, 2);
-            tableLayoutPlay.Controls.Add(btnSaveUpdate, 0, 3);
+            tableLayoutPlay.Controls.Add(playDurationPanel, 0, 0);
+            tableLayoutPlay.Controls.Add(playTimesPanel, 1, 0);
+            tableLayoutPlay.Controls.Add(btnSaveUpdate, 0, 1);
             tableLayoutPlay.Dock = DockStyle.Fill;
             tableLayoutPlay.Location = new Point(4, 33);
             tableLayoutPlay.Name = "tableLayoutPlay";
-            tableLayoutPlay.RowCount = 4;
-            tableLayoutPlay.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            tableLayoutPlay.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            tableLayoutPlay.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
-            tableLayoutPlay.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+            tableLayoutPlay.RowCount = 2;
+            tableLayoutPlay.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            tableLayoutPlay.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
             tableLayoutPlay.Size = new Size(716, 330);
             tableLayoutPlay.TabIndex = 0;
-            // 
-            // chkDisplayStatus
-            // 
-            chkDisplayStatus.AutoSize = true;
-            chkDisplayStatus.CheckAlign = ContentAlignment.MiddleRight;
-            chkDisplayStatus.Checked = true;
-            chkDisplayStatus.CheckState = CheckState.Checked;
-            chkDisplayStatus.Dock = DockStyle.Left;
-            chkDisplayStatus.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            chkDisplayStatus.Location = new Point(3, 10);
-            chkDisplayStatus.Margin = new Padding(3, 10, 3, 3);
-            chkDisplayStatus.Name = "chkDisplayStatus";
-            chkDisplayStatus.Size = new Size(173, 69);
-            chkDisplayStatus.TabIndex = 0;
-            chkDisplayStatus.Text = "Display Status";
-            chkDisplayStatus.UseVisualStyleBackColor = true;
-            // 
-            // chkBottomMessage
-            // 
-            chkBottomMessage.AutoSize = true;
-            chkBottomMessage.CheckAlign = ContentAlignment.MiddleRight;
-            chkBottomMessage.Dock = DockStyle.Left;
-            chkBottomMessage.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            chkBottomMessage.Location = new Point(361, 10);
-            chkBottomMessage.Margin = new Padding(3, 10, 3, 3);
-            chkBottomMessage.Name = "chkBottomMessage";
-            chkBottomMessage.Size = new Size(197, 69);
-            chkBottomMessage.TabIndex = 1;
-            chkBottomMessage.Text = "Bottom Message";
-            chkBottomMessage.UseVisualStyleBackColor = true;
-            // 
-            // chkShowTime
-            // 
-            chkShowTime.AutoSize = true;
-            chkShowTime.CheckAlign = ContentAlignment.MiddleRight;
-            chkShowTime.Dock = DockStyle.Left;
-            chkShowTime.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
-            chkShowTime.Location = new Point(3, 92);
-            chkShowTime.Margin = new Padding(3, 10, 3, 3);
-            chkShowTime.Name = "chkShowTime";
-            chkShowTime.Size = new Size(200, 69);
-            chkShowTime.TabIndex = 2;
-            chkShowTime.Text = "Show Time to TV";
-            chkShowTime.UseVisualStyleBackColor = true;
             // 
             // playDurationPanel
             // 
@@ -570,9 +518,6 @@ namespace IPIS
         private System.Windows.Forms.TextBox txtFilePath;
         private System.Windows.Forms.Button btnBrowse;
 
-        private System.Windows.Forms.CheckBox chkDisplayStatus;
-        private System.Windows.Forms.CheckBox chkBottomMessage;
-        private System.Windows.Forms.CheckBox chkShowTime;
         private System.Windows.Forms.FlowLayoutPanel playDurationPanel;
         private System.Windows.Forms.Label lblPlayDuration;
         private System.Windows.Forms.NumericUpDown numPlayDuration;

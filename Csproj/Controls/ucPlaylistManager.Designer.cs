@@ -28,8 +28,6 @@ namespace IPIS
         private GroupBox gbAvailableItems;
         private DataGridView dataGridViewAvailableItems;
         private Label lblAvailableCount;
-        private Label lblTVLineCount;
-        private ComboBox cmbTVLineCount;
         private DataGridViewTextBoxColumn colPlaylistSrNo;
         private DataGridViewTextBoxColumn colPlaylistID;
         private DataGridViewTextBoxColumn colPlaylistName;
@@ -97,8 +95,6 @@ namespace IPIS
             gbAvailableItems = new GroupBox();
             dataGridViewAvailableItems = new DataGridView();
             lblAvailableCount = new Label();
-            lblTVLineCount = new Label();
-            cmbTVLineCount = new ComboBox();
             colPlaylistSrNo = new DataGridViewTextBoxColumn();
             colPlaylistID = new DataGridViewTextBoxColumn();
             colPlaylistName = new DataGridViewTextBoxColumn();
@@ -299,8 +295,6 @@ namespace IPIS
             gbPlaylistDetails.Controls.Add(lblPlaylistName);
             gbPlaylistDetails.Controls.Add(lblPlaylistType);
             gbPlaylistDetails.Controls.Add(cmbPlaylistType);
-            gbPlaylistDetails.Controls.Add(lblTVLineCount);
-            gbPlaylistDetails.Controls.Add(cmbTVLineCount);
             gbPlaylistDetails.Controls.Add(lblRepeat);
             gbPlaylistDetails.Controls.Add(cmbRepeat);
             gbPlaylistDetails.Controls.Add(lblStartDateTime);
@@ -379,7 +373,6 @@ namespace IPIS
             cmbPlaylistType.Name = "cmbPlaylistType";
             cmbPlaylistType.Size = new Size(200, 33);
             cmbPlaylistType.TabIndex = 3;
-            cmbPlaylistType.SelectedIndexChanged += cmbPlaylistType_SelectedIndexChanged;
             // 
             // lblRepeat
             // 
@@ -531,28 +524,6 @@ namespace IPIS
             lblItemCount.TabIndex = 1;
             lblItemCount.Text = "Select a playlist on the left, or create a new one.";
             lblItemCount.TextAlign = ContentAlignment.MiddleRight;
-
-
-
-            // 
-            // lblTVLineCount
-            // 
-            lblTVLineCount.AutoSize = true;
-            lblTVLineCount.Location = new Point(300, 142);
-            lblTVLineCount.Name = "lblTVLineCount";
-            lblTVLineCount.Size = new Size(110, 25);
-            lblTVLineCount.TabIndex = 13;
-            lblTVLineCount.Text = "No. of Lines:";
-
-            // 
-            // cmbTVLineCount
-            // 
-            cmbTVLineCount.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbTVLineCount.Items.AddRange(new object[] {"4","5","6","7","8"});
-            cmbTVLineCount.Location = new Point(420, 137);
-            cmbTVLineCount.Name = "cmbTVLineCount";
-            cmbTVLineCount.Size = new Size(80, 33);
-            cmbTVLineCount.TabIndex = 14;
             // 
             // gbAvailableItems
             // 

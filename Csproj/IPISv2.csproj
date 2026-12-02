@@ -116,12 +116,21 @@
       <AutoGen>True</AutoGen>
       <DependentUpon>VDCLogReportDataSet.xsd</DependentUpon>
     </Compile>
+    <Compile Update="ucTVDBoardSetting.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
+    <Compile Update="ucTVDBoardSetting.Designer.cs">
+      <DependentUpon>ucTVDBoardSetting.cs</DependentUpon>
+    </Compile>
   </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Update="Properties\Resources.resx">
       <Generator>ResXFileCodeGenerator</Generator>
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+    <EmbeddedResource Update="ucTVDBoardSetting.resx">
+      <DependentUpon>ucTVDBoardSetting.cs</DependentUpon>
     </EmbeddedResource>
   </ItemGroup>
 

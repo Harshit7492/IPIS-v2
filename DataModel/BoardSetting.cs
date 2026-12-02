@@ -46,6 +46,10 @@ namespace DataModel
         public bool RST_Soft_Reset { get; set; }
         public string DTO { get; set; } 
         public string MODULE_IPS { get; set; }
+        public bool ShowTime { get; set; }
+        public bool ShowCoaches { get; set; }
+        public bool ShowManualMessages { get; set; }
+        public int TVLineCount { get; set; }
     }
 
     public class BoardSetting
@@ -83,5 +87,9 @@ namespace DataModel
         public bool RST_Soft_Reset { get; set; }
         public string DTO { get; set; }
         public string MODULE_IPS { get; set; }
+        public bool ShowTime { get; set; }
+        public bool ShowCoaches { get; set; }
+        public bool ShowManualMessages { get; set; }
+        public int TVLineCount { get; set; }
     }
 }
