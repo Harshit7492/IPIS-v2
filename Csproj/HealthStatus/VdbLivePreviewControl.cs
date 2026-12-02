@@ -1,17 +1,19 @@
+using Helper;
+using IPISv2.HealthStatus.OVDTrainInfo;
 using OpenCvSharp;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Data;
+using System.Data.SqlClient;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Data;
-using System.Data.SqlClient;
 using System.Linq;
-using Helper;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -74,6 +76,8 @@ namespace IPISv2
         private volatile int _fitMode = (int)VideoFitMode.Stretch;
         private double _decodeMsAvg;
         private readonly List<ClipCache> _clipCaches = new List<ClipCache>(); // guarded by lock (_clipCaches)
+        private const int TrainInfoRowHeight = 16;                 // LED rows per TRAININFO table row (10 trains on a 160-LED-high board)
+        private TrainInfoPlayer _trainInfoPlayer;                  // created on first TRAININFO item, disposed with the control
 
         private sealed class PlaylistMediaItem
         {
@@ -243,6 +247,10 @@ namespace IPISv2
 
             try
             {
+                await RefreshHsrAsync(); // HSR first: the matrix is drawn with the fault crosses
+                if (IsDisposed || Disposing)
+                    return;
+
                 PlaylistLoadResult result = await Task.Run(LoadPlaylistFromDatabase);
                 if (IsDisposed || Disposing)
                     return;
@@ -254,7 +262,7 @@ namespace IPISv2
                 {
                     _status.Text = "VDB: " + _activeBoardCount +
                         " active board(s) | Playlist items: " + _playlist.Length +
-                        " | Auto-refresh: 5 sec";
+                        " | Auto-refresh: 5 sec" + _hsrSummary;
                     return;
                 }
 
@@ -295,6 +303,225 @@ namespace IPISv2
             {
                 Interlocked.Exchange(ref _refreshing, 0);
             }
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // HSR (hardware status report): LEDs reported shorted / open are marked with a red cross on the matrix.
+        // dbo.USP_GET_HSR_LIST returns the log of HSR strings, newest first. One string holds one entry per
+        // faulty module, joined by '#':
+        //     S-L<line>R<row>C<col>   short             O-L<line>R<row>C<col>   open LED(s)
+        //     E-L<line>           failed module/panel   E-CFG               configuration error (no place on the matrix)
+        //     All OK              nothing faulty
+        // <line> is the band of modules (1-based, from the top), <row> the LED row inside that band (1-based) and <col>
+        // the LED column (1-based, restarts at 1 on every board).
+        // HsrMarkExactLed = true : the single LED at line / row / col gets the cross.
+        // HsrMarkExactLed = false: the whole module that contains that LED is crossed out. Use this when the device only
+        //                          reports the MODULE (row 1 + the module's first column): such an HSR does not say which
+        //                          LED is bad, and an exact-LED cross would then sit on the module's first LED.
+        // ------------------------------------------------------------------------------------------------
+        private const string HsrDeviceType = "VDB";   // value passed as @DeviceType to dbo.USP_GET_HSR_LIST (confirm)
+        private const int HsrRefreshSeconds = 30;      // how often the HSR is re-read (the CDC posts it about every 5 s)
+        private const int HsrMaxRows = 300;            // the procedure returns the whole history: only the newest rows are read
+        private const int ModuleWidth = 48;             // LEDs per module, horizontally
+        private const int ModuleHeight = 16;            // LEDs per module, vertically
+        private const int BoardWidth = 192;             // LEDs per board; column addresses restart at 1 on every board
+        private const int BoardCount = PreviewWidth / BoardWidth;
+        private static readonly bool HsrMarkExactLed = true;   // see the notes above
+        // Display IP of each board in board order (index 0 = leftmost board). Leave empty to assign boards by IP order.
+        private static readonly string[] BoardDisplayIps = new string[0];
+
+        private static readonly Regex HsrTokenRx = new Regex(
+            @"^\s*([SOE])\s*-\s*L(\d+)(?:\s*R(\d+)\s*C(\d+))?\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private DateTime _hsrLoadedAt = DateTime.MinValue;
+        private string _hsrSummary = string.Empty;
+
+        private sealed class HsrEntry
+        {
+            public string DisplayIp;
+            public string Hsr;
+        }
+
+        // Called before the playlist (and so before the matrix is drawn). A failure here never blocks playback:
+        // the crosses from the last good read stay on screen.
+        private async Task RefreshHsrAsync()
+        {
+            if ((DateTime.UtcNow - _hsrLoadedAt).TotalSeconds < HsrRefreshSeconds)
+                return;
+            _hsrLoadedAt = DateTime.UtcNow;
+
+            try
+            {
+                List<HsrEntry> entries = await Task.Run(() => LoadHsrFromDatabase());
+                if (IsDisposed || Disposing)
+                    return;
+
+                Rectangle[] rects;
+                string summary;
+                BuildHsrFaults(entries, out rects, out summary);
+                _hsrSummary = summary;
+                _preview.SetFaults(rects);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed)
+                    _hsrSummary = "  |  HSR unavailable: " + ex.Message;
+            }
+        }
+
+        // Newest HSR per display IP. Runs on a background thread.
+        private static List<HsrEntry> LoadHsrFromDatabase()
+        {
+            var latest = new Dictionary<string, HsrEntry>(StringComparer.OrdinalIgnoreCase);
+
+            using (var connection = new SqlConnection(Config._dbSelfConnection))
+            {
+                connection.Open();
+                using (var command = new SqlCommand("dbo.USP_GET_HSR_LIST", connection))
+                {
+                    command.CommandType = CommandType.StoredProcedure;
+                    command.CommandTimeout = 30;
+                    command.Parameters.Add("@DeviceType", SqlDbType.NVarChar, 100).Value = HsrDeviceType;
+
+                    using (SqlDataReader reader = command.ExecuteReader())
+                    {
+                        int rows = 0;
+                        while (reader.Read())
+                        {
+                            string ip = ReadString(reader, "DisplayIP").Trim();
+                            string hsr = ReadString(reader, "HSR").Trim();
+
+                            if (ip.Length > 0 && hsr.Length > 0)
+                            {
+                                if (!latest.ContainsKey(ip))
+                                    latest[ip] = new HsrEntry { DisplayIp = ip, Hsr = hsr };
+                            }
+                            else
+                            {
+                                // No display IP in the columns: the same data is in the stored JSON (DisplayList).
+                                string json = ReadString(reader, "Json");
+                                int start = json.IndexOf("\"DisplayList\"", StringComparison.OrdinalIgnoreCase);
+                                if (start >= 0)
+                                {
+                                    foreach (System.Text.RegularExpressions.Match obj in Regex.Matches(json.Substring(start), @"\{[^{}]*\}"))
+                                    {
+                                        string jIp = JsonText(obj.Value, "IP");
+                                        string jHsr = JsonText(obj.Value, "HSR");
+                                        if (jIp.Length > 0 && jHsr.Length > 0 && !latest.ContainsKey(jIp))
+                                            latest[jIp] = new HsrEntry { DisplayIp = jIp, Hsr = jHsr };
+                                    }
+                                }
+                            }
+
+                            // Rows are newest first and only the newest entry per display counts: stop early
+                            // instead of pulling the whole log history over the network.
+                            if (++rows >= HsrMaxRows)
+                            {
+                                command.Cancel();
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return latest.Values.ToList();
+        }
+
+        private static string JsonText(string flatObject, string key)
+        {
+            var m = Regex.Match(flatObject, "\"" + key + "\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value.Trim() : string.Empty;
+        }
+
+        // Turns the HSR strings into module rectangles in LED coordinates (what gets crossed out) plus a summary.
+        private static void BuildHsrFaults(List<HsrEntry> entries, out Rectangle[] rects, out string summary)
+        {
+            var found = new HashSet<Rectangle>();
+            int shorts = 0, opens = 0, lineErrors = 0;
+            var other = new List<string>();
+
+            // Fallback board order when BoardDisplayIps is empty: display IPs sorted numerically.
+            List<string> byIp = entries
+                .Select(e => e.DisplayIp)
+                .OrderBy(ip => string.Join(".", ip.Split('.').Select(o => o.PadLeft(3, '0'))))
+                .ToList();
+
+            foreach (HsrEntry entry in entries)
+            {
+                int board = BoardDisplayIps.Length > 0
+                    ? Array.FindIndex(BoardDisplayIps, x => string.Equals(x, entry.DisplayIp, StringComparison.OrdinalIgnoreCase))
+                    : byIp.IndexOf(entry.DisplayIp);
+                if (board < 0 || board >= BoardCount)
+                    continue; // not one of this matrix's boards
+
+                foreach (string raw in entry.Hsr.Split('#'))
+                {
+                    string token = raw.Trim();
+                    if (token.Length == 0 || token.Equals("All OK", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var m = HsrTokenRx.Match(token);
+                    int line;
+                    if (!m.Success || !int.TryParse(m.Groups[2].Value, out line))
+                    {
+                        other.Add(token); // e.g. E-CFG: reported, but not tied to a place on the matrix
+                        continue;
+                    }
+
+                    char kind = char.ToUpperInvariant(m.Groups[1].Value[0]);
+                    int y = (line - 1) * ModuleHeight;
+                    if (line < 1 || y >= PreviewHeight)
+                        continue;
+
+                    Rectangle rect;
+                    int col;
+                    if (kind == 'E' || !m.Groups[4].Success || !int.TryParse(m.Groups[4].Value, out col))
+                    {
+                        // Module / panel error, or no position given: the whole line of this board.
+                        rect = new Rectangle(board * BoardWidth, y, BoardWidth, ModuleHeight);
+                    }
+                    else if (HsrMarkExactLed)
+                    {
+                        // The exact LED: <line> picks the band, <row> the LED row inside it, <col> the LED column of the board.
+                        int ledRow = 1;
+                        int parsedRow;
+                        if (m.Groups[3].Success && int.TryParse(m.Groups[3].Value, out parsedRow))
+                            ledRow = parsedRow;
+
+                        int ledX = board * BoardWidth + Math.Min(BoardWidth - 1, Math.Max(0, col - 1));
+                        int ledY = y + Math.Min(ModuleHeight - 1, Math.Max(0, ledRow - 1));
+                        rect = new Rectangle(ledX, ledY, 1, 1);
+                    }
+                    else
+                    {
+                        // The module that contains this column (normally the module's first column).
+                        int inBoard = Math.Min(BoardWidth - 1, Math.Max(0, col - 1));
+                        rect = new Rectangle(board * BoardWidth + inBoard / ModuleWidth * ModuleWidth, y, ModuleWidth, ModuleHeight);
+                    }
+
+                    rect.Width = Math.Min(rect.Width, PreviewWidth - rect.X);
+                    found.Add(rect);
+                    if (kind == 'S') shorts++;
+                    else if (kind == 'O') opens++;
+                    else lineErrors++;
+                }
+            }
+
+            rects = found.ToArray();
+
+            if (entries.Count == 0)
+            {
+                summary = "  |  HSR: no data";
+                return;
+            }
+
+            var parts = new List<string>();
+            if (shorts > 0) parts.Add(shorts + " short");
+            if (opens > 0) parts.Add(opens + " open");
+            if (lineErrors > 0) parts.Add(lineErrors + " line error");
+            parts.AddRange(other);
+            summary = "  |  HSR: " + (parts.Count == 0 ? "All OK" : string.Join(", ", parts));
         }
 
         private static PlaylistLoadResult LoadPlaylistFromDatabase()
@@ -374,6 +601,15 @@ namespace IPISv2
                 PlaylistMediaItem item = items[index];
                 index = (index + 1) % items.Length;
 
+                // TRAININFO is drawn from the database and has no media file: it is handled BEFORE the file check
+                // and never goes to PlaybackWorker / PlayImage / PlayVideo.
+                if (TrainInfoText.IsTrainInfoType(item.AdvType))
+                {
+                    PostStatus("Playing train information | Item " + item.ItemID + " | Playlist " + item.PlaylistName, token);
+                    PlayTrainInfo(token);
+                    continue;
+                }
+
                 string path = ResolveMediaPath(item.FilePath);
                 if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 {
@@ -401,6 +637,40 @@ namespace IPISv2
                     PlaybackWorker(path, false, duration, token);
                 }
             }
+        }
+
+        // TRAININFO has no media file: the table is drawn from the database by the shared TrainInfoPlayer and shown through
+        // the same _preview.Present() path as images and videos. Returns when the item is finished (every configured
+        // language has been shown for its PTO), so the playlist worker continues with the next item.
+        private void PlayTrainInfo(CancellationToken token)
+        {
+            try
+            {
+                if (_trainInfoPlayer == null)
+                {
+                    _trainInfoPlayer = new TrainInfoPlayer(PreviewWidth, PreviewHeight, TrainInfoRowHeight,
+                        frame => _preview.Present(frame), _playbackResume, PostStatus);
+                }
+
+                _trainInfoPlayer.Play(token);
+            }
+            catch (OperationCanceledException)
+            {
+                // Playlist refresh / stop / dispose: leave cleanly, the updated playlist starts next.
+            }
+            catch (Exception ex)
+            {
+                PostStatus("TRAININFO error: " + ex.Message, token);
+                token.WaitHandle.WaitOne(3000); // a failing item must never spin; the playlist moves on afterwards
+            }
+        }
+
+        private void DisposeTrainInfoPlayer()
+        {
+            TrainInfoPlayer player = _trainInfoPlayer;
+            _trainInfoPlayer = null;
+            if (player != null)
+                player.Dispose();
         }
 
         private static bool IsImageType(string advType, string path)
@@ -836,7 +1106,7 @@ namespace IPISv2
                 "  |  paint " + _preview.PaintMs.ToString("0.0") + "/" + paintPeak.ToString("0") + " ms" +
                 "  |  UI lag " + uiLagPeak.ToString("0") + " ms" +
                 (Environment.Is64BitProcess ? "  |  x64" : "  |  x86") +
-                (SystemInformation.TerminalServerSession ? "  |  REMOTE DESKTOP" : string.Empty) + extra;
+                (SystemInformation.TerminalServerSession ? "  |  REMOTE DESKTOP" : string.Empty) + _hsrSummary + extra;
         }
 
         private void PlayImage(string imagePath, int durationSeconds, CancellationToken token)
@@ -1173,6 +1443,7 @@ namespace IPISv2
                             cancellation.Dispose();
                             _playbackResume.Dispose();
                             DisposeClipCaches();
+                            DisposeTrainInfoPlayer();
                         }, TaskScheduler.Default);
                     }
                     else
@@ -1180,12 +1451,14 @@ namespace IPISv2
                         cancellation.Dispose();
                         _playbackResume.Dispose();
                         DisposeClipCaches();
+                        DisposeTrainInfoPlayer();
                     }
                 }
                 else
                 {
                     _playbackResume.Dispose();
                     DisposeClipCaches();
+                    DisposeTrainInfoPlayer();
                 }
             }
             base.Dispose(disposing);
@@ -1216,6 +1489,12 @@ namespace IPISv2
             private readonly object _renderLock = new object(); // serialises rendering (presenter vs. UI)
             private readonly object _frameLock = new object();  // guards front/back swap vs. painting
             private readonly Pen _panelPen = new Pen(Color.FromArgb(55, 220, 230, 240), 1);
+
+            // HSR: modules reported shorted / open, in LED coordinates. Guarded by _renderLock.
+            private Rectangle[] _faultRects = new Rectangle[0];
+            private readonly Pen _faultPen = new Pen(Color.FromArgb(255, 235, 30, 30), 3);
+            private readonly Pen _faultOutlinePen = new Pen(Color.FromArgb(255, 0, 0, 0), 5);   // dark fringe under the red cross
+            private const int FaultMarkMinPx = 7;   // smallest cross for a single LED, so it can be seen at any LED size
             private readonly Pen _boardPen = new Pen(Color.FromArgb(170, 255, 200, 60), 1);
 
             private Bitmap _front;      // shown by OnPaint
@@ -1334,6 +1613,16 @@ namespace IPISv2
             }
 
             // Re-render the last frame (brightness / LED size / scroll / resize while paused or stopped).
+            // UI thread: replace the set of crossed-out modules and redraw the current frame with it.
+            public void SetFaults(Rectangle[] rects)
+            {
+                lock (_renderLock)
+                {
+                    _faultRects = rects ?? new Rectangle[0];
+                }
+                RerenderNow();
+            }
+
             private void RerenderNow()
             {
                 lock (_renderLock)
@@ -1436,6 +1725,47 @@ namespace IPISv2
                 }
             }
 
+            // HSR: a red cross on every LED (or module / line) reported shorted / open. Drawn into the frame (like the
+            // grid) so the whole picture still reaches the screen in one blit, and drawn last so it is always full red.
+            private void DrawFaultsInto(Bitmap bmp, int cell, int lx0, int ly0, int bw, int bh)
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+
+                    foreach (Rectangle r in _faultRects)
+                    {
+                        int x0 = (r.Left - lx0) * cell, y0 = (r.Top - ly0) * cell;
+                        int x1 = (r.Right - lx0) * cell, y1 = (r.Bottom - ly0) * cell;
+
+                        // One LED: a small cross centred exactly on it, at least FaultMarkMinPx wide so it is visible even
+                        // when an LED is only a few pixels. A module or a line keeps the full-size cross.
+                        float width;
+                        if (r.Width == 1 && r.Height == 1)
+                        {
+                            int pad = Math.Max(0, (FaultMarkMinPx - cell + 1) / 2);
+                            x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+                            width = Math.Max(1, cell / 2);
+                        }
+                        else
+                        {
+                            width = Math.Max(2, cell);
+                        }
+
+                        if (x1 < 0 || y1 < 0 || x0 > bw || y0 > bh)
+                            continue; // outside the part of the board that is rendered
+
+                        // The dark fringe first, then the red cross on top, so the two diagonals do not cut each other.
+                        _faultOutlinePen.Width = width + 2;
+                        _faultPen.Width = width;
+                        g.DrawLine(_faultOutlinePen, x0, y0, x1, y1);
+                        g.DrawLine(_faultOutlinePen, x1, y0, x0, y1);
+                        g.DrawLine(_faultPen, x0, y0, x1, y1);
+                        g.DrawLine(_faultPen, x1, y0, x0, y1);
+                    }
+                }
+            }
+
             private void RenderLocked()
             {
                 var watch = Stopwatch.StartNew();
@@ -1509,6 +1839,10 @@ namespace IPISv2
 
                 if (_showPanelGrid && cell >= 2)
                     DrawGridInto(_back, cell, lx0, ly0, bw, bh);
+
+                // HSR: red cross over every module reported shorted / open.
+                if (_faultRects.Length > 0)
+                    DrawFaultsInto(_back, cell, lx0, ly0, bw, bh);
 
                 // 4) publish
                 var info = new FrameInfo
@@ -1717,6 +2051,8 @@ namespace IPISv2
                             if (_mask != null) { _mask.Dispose(); _mask = null; }
                             _panelPen.Dispose();
                             _boardPen.Dispose();
+                            _faultPen.Dispose();
+                            _faultOutlinePen.Dispose();
                         }
                 }
                 base.Dispose(disposing);
