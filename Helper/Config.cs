@@ -154,7 +154,7 @@ namespace Helper
             }
 
             // Database connection strings
-            _dbSelfConnection = "Data Source=" + Environment.MachineName + @"\SqlExpress;" + "Initial Catalog=IPISv2;" + "Integrated Security=False;" + "Persist Security Info=False;" +"Connect Timeout=8;" + "User ID=sa;" +"Password=" + _dbPassword;
+            _dbSelfConnection = "Data Source=" + Environment.MachineName + @"\SqlExpress;" + "Initial Catalog=IPIS-v2;" + "Integrated Security=False;" + "Persist Security Info=False;" +"Connect Timeout=8;" + "User ID=sa;" +"Password=" + _dbPassword;
 
             if (!string.IsNullOrWhiteSpace(SlaveMachineName))
             {

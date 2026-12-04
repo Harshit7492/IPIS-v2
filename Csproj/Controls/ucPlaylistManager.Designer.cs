@@ -14,6 +14,8 @@ namespace IPIS
         private Label lblPlaylistType;
         private ComboBox cmbPlaylistType;
         private CheckBox chkPlaylistActive;
+        private CheckBox chkRepeatCount;
+        private TextBox txtRepeatCount;
         private Button btnSavePlaylist;
         private Button btnAddNewPlaylist;
         private Label lblRepeat;
@@ -79,6 +81,8 @@ namespace IPIS
             btnSavePlaylist = new Button();
             btnAddNewPlaylist = new Button();
             chkPlaylistActive = new CheckBox();
+            chkRepeatCount = new CheckBox();
+            txtRepeatCount = new TextBox();
             txtPlaylistName = new TextBox();
             lblPlaylistName = new Label();
             lblPlaylistType = new Label();
@@ -290,6 +294,8 @@ namespace IPIS
             // 
             gbPlaylistDetails.Controls.Add(btnSavePlaylist);
             gbPlaylistDetails.Controls.Add(btnAddNewPlaylist);
+            gbPlaylistDetails.Controls.Add(chkRepeatCount);
+            gbPlaylistDetails.Controls.Add(txtRepeatCount);
             gbPlaylistDetails.Controls.Add(chkPlaylistActive);
             gbPlaylistDetails.Controls.Add(txtPlaylistName);
             gbPlaylistDetails.Controls.Add(lblPlaylistName);
@@ -340,6 +346,26 @@ namespace IPIS
             chkPlaylistActive.Text = "Active";
             chkPlaylistActive.UseVisualStyleBackColor = true;
             // 
+            // chkRepeatCount
+            // 
+            chkRepeatCount.AutoSize = true;
+            chkRepeatCount.Location = new Point(290, 140);
+            chkRepeatCount.Name = "chkRepeatCount";
+            chkRepeatCount.Size = new Size(145, 29);
+            chkRepeatCount.TabIndex = 5;
+            chkRepeatCount.Text = "Repeat Count";
+            chkRepeatCount.UseVisualStyleBackColor = true;
+            // 
+            // txtRepeatCount
+            // 
+            txtRepeatCount.Location = new Point(180, 186);
+            txtRepeatCount.Name = "txtRepeatCount";
+            txtRepeatCount.Size = new Size(100, 31);
+            txtRepeatCount.TabIndex = 6;
+            txtRepeatCount.Visible = false;
+            txtRepeatCount.Enabled = false;
+            txtRepeatCount.Text = "1";
+            // 
             // txtPlaylistName
             // 
             txtPlaylistName.Location = new Point(180, 36);
@@ -368,7 +394,7 @@ namespace IPIS
             // cmbPlaylistType
             // 
             cmbPlaylistType.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbPlaylistType.Items.AddRange(new object[] { "VDB", "TV","AVD" });
+            cmbPlaylistType.Items.AddRange(new object[] { "VDB", "TV", "AVD" });
             cmbPlaylistType.Location = new Point(180, 86);
             cmbPlaylistType.Name = "cmbPlaylistType";
             cmbPlaylistType.Size = new Size(200, 33);
@@ -380,7 +406,7 @@ namespace IPIS
             lblRepeat.Location = new Point(20, 190);
             lblRepeat.Name = "lblRepeat";
             lblRepeat.Size = new Size(70, 25);
-            lblRepeat.TabIndex = 5;
+            lblRepeat.TabIndex = 7;
             lblRepeat.Text = "Repeat:";
             // 
             // cmbRepeat
@@ -390,7 +416,7 @@ namespace IPIS
             cmbRepeat.Location = new Point(180, 186);
             cmbRepeat.Name = "cmbRepeat";
             cmbRepeat.Size = new Size(100, 33);
-            cmbRepeat.TabIndex = 6;
+            cmbRepeat.TabIndex = 8;
             // 
             // lblStartDateTime
             // 
@@ -398,7 +424,7 @@ namespace IPIS
             lblStartDateTime.Location = new Point(20, 240);
             lblStartDateTime.Name = "lblStartDateTime";
             lblStartDateTime.Size = new Size(139, 25);
-            lblStartDateTime.TabIndex = 7;
+            lblStartDateTime.TabIndex = 9;
             lblStartDateTime.Text = "Start Date/Time:";
             // 
             // dtpStartDateTime
@@ -409,7 +435,7 @@ namespace IPIS
             dtpStartDateTime.Name = "dtpStartDateTime";
             dtpStartDateTime.ShowUpDown = true;
             dtpStartDateTime.Size = new Size(300, 31);
-            dtpStartDateTime.TabIndex = 8;
+            dtpStartDateTime.TabIndex = 10;
             // 
             // lblEndDateTime
             // 
@@ -417,7 +443,7 @@ namespace IPIS
             lblEndDateTime.Location = new Point(20, 290);
             lblEndDateTime.Name = "lblEndDateTime";
             lblEndDateTime.Size = new Size(133, 25);
-            lblEndDateTime.TabIndex = 9;
+            lblEndDateTime.TabIndex = 11;
             lblEndDateTime.Text = "End Date/Time:";
             // 
             // dtpEndDateTime
@@ -428,7 +454,7 @@ namespace IPIS
             dtpEndDateTime.Name = "dtpEndDateTime";
             dtpEndDateTime.ShowUpDown = true;
             dtpEndDateTime.Size = new Size(300, 31);
-            dtpEndDateTime.TabIndex = 10;
+            dtpEndDateTime.TabIndex = 12;
             // 
             // gbPlaylistItems
             // 
