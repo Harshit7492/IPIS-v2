@@ -1,0 +1,48 @@
+﻿
+CREATE   PROCEDURE dbo.USP_ADD_COACH_CONFIGURATION
+    @PORT_TYPE   VARCHAR(50),
+    @PORT_NUMBER INT,
+    @PF_NO       VARCHAR(10),
+    @IP          VARCHAR(20)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    IF @PORT_TYPE IS NULL OR LTRIM(RTRIM(@PORT_TYPE)) = ''
+       OR @PORT_NUMBER IS NULL
+       OR @PF_NO IS NULL OR LTRIM(RTRIM(@PF_NO)) = ''
+       OR @IP IS NULL OR LTRIM(RTRIM(@IP)) = ''
+    BEGIN
+        RAISERROR('PORT_TYPE, PORT_NUMBER, PF_NO and IP are required.', 16, 1);
+        RETURN;
+    END
+
+    BEGIN TRAN;
+
+    /* One IP can be configured only once */
+    IF EXISTS (SELECT 1
+               FROM dbo.COACHCONFIGURATION WITH (UPDLOCK, HOLDLOCK)
+               WHERE IP = LTRIM(RTRIM(@IP)))
+    BEGIN
+        ROLLBACK;
+        RAISERROR('This IP address is already configured.', 16, 1);
+        RETURN;
+    END
+
+    DECLARE @NextSrNo INT;
+
+    SELECT @NextSrNo = ISNULL(MAX(SR_NO), 0) + 1
+    FROM dbo.COACHCONFIGURATION WITH (UPDLOCK, HOLDLOCK);
+
+    INSERT INTO dbo.COACHCONFIGURATION (SR_NO, PORT_TYPE, PORT_NUMBER, PF_NO, IP)
+    VALUES (@NextSrNo,
+            LTRIM(RTRIM(@PORT_TYPE)),
+            @PORT_NUMBER,
+            LTRIM(RTRIM(@PF_NO)),
+            LTRIM(RTRIM(@IP)));
+
+    COMMIT;
+
+    SELECT @NextSrNo AS SR_NO, SCOPE_IDENTITY() AS NewID;
+END

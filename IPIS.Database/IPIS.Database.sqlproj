@@ -1,0 +1,235 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003" ToolsVersion="4.0">
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <Name>IPIS.Database</Name>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectVersion>4.1</ProjectVersion>
+    <ProjectGuid>{02fcbf73-d810-4abd-9d19-430d51c833a4}</ProjectGuid>
+    <DSP>Microsoft.Data.Tools.Schema.Sql.Sql170DatabaseSchemaProvider</DSP>
+    <OutputType>Database</OutputType>
+    <RootPath>
+    </RootPath>
+    <RootNamespace>IPIS.Database</RootNamespace>
+    <AssemblyName>IPIS.Database</AssemblyName>
+    <ModelCollation>1033,CI</ModelCollation>
+    <DefaultFileStructure>BySchemaAndSchemaType</DefaultFileStructure>
+    <DeployToDatabase>True</DeployToDatabase>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <TargetLanguage>CS</TargetLanguage>
+    <AppDesignerFolder>Properties</AppDesignerFolder>
+    <SqlServerVerification>False</SqlServerVerification>
+    <IncludeCompositeObjects>True</IncludeCompositeObjects>
+    <TargetDatabaseSet>True</TargetDatabaseSet>
+    <DefaultCollation>SQL_Latin1_General_CP1_CI_AS</DefaultCollation>
+    <DefaultFilegroup>PRIMARY</DefaultFilegroup>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <OutputPath>bin\Release\</OutputPath>
+    <BuildScriptName>$(MSBuildProjectName).sql</BuildScriptName>
+    <TreatWarningsAsErrors>False</TreatWarningsAsErrors>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <DefineDebug>false</DefineDebug>
+    <DefineTrace>true</DefineTrace>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <OutputPath>bin\Debug\</OutputPath>
+    <BuildScriptName>$(MSBuildProjectName).sql</BuildScriptName>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <DefineDebug>true</DefineDebug>
+    <DefineTrace>true</DefineTrace>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup>
+    <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">11.0</VisualStudioVersion>
+    <!-- Default to the v11.0 targets path if the targets file for the current VS version is not found -->
+    <SSDTExists Condition="Exists('$(MSBuildExtensionsPath)\Microsoft\VisualStudio\v$(VisualStudioVersion)\SSDT\Microsoft.Data.Tools.Schema.SqlTasks.targets')">True</SSDTExists>
+    <VisualStudioVersion Condition="'$(SSDTExists)' == ''">11.0</VisualStudioVersion>
+  </PropertyGroup>
+  <Import Condition="'$(SQLDBExtensionsRefPath)' != ''" Project="$(SQLDBExtensionsRefPath)\Microsoft.Data.Tools.Schema.SqlTasks.targets" />
+  <Import Condition="'$(SQLDBExtensionsRefPath)' == ''" Project="$(MSBuildExtensionsPath)\Microsoft\VisualStudio\v$(VisualStudioVersion)\SSDT\Microsoft.Data.Tools.Schema.SqlTasks.targets" />
+  <ItemGroup>
+    <Folder Include="Properties" />
+    <Folder Include="dbo\" />
+    <Folder Include="dbo\Tables\" />
+    <Folder Include="dbo\Functions\" />
+    <Folder Include="dbo\Stored Procedures\" />
+    <Folder Include="dbo\User Defined Types\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Build Include="dbo\Tables\SyncMeta.sql" />
+    <Build Include="dbo\Tables\SyncOrigin.sql" />
+    <Build Include="dbo\Tables\SyncState.sql" />
+    <Build Include="dbo\Tables\SyncTombstone.sql" />
+    <Build Include="dbo\Tables\TRAIN_CATEGORY.sql" />
+    <Build Include="dbo\Tables\TRAIN_MASK.sql" />
+    <Build Include="dbo\Tables\TRAINANNOUNCEPATTERN.sql" />
+    <Build Include="dbo\Tables\TRAINMASTER.sql" />
+    <Build Include="dbo\Tables\TRAINSTATUS.sql" />
+    <Build Include="dbo\Tables\TrainType.sql" />
+    <Build Include="dbo\Tables\TRAINUPDATEDDATA.sql" />
+    <Build Include="dbo\Tables\TrueColor.sql" />
+    <Build Include="dbo\Tables\TrueColorPlaylist.sql" />
+    <Build Include="dbo\Tables\UserLoginHistory.sql" />
+    <Build Include="dbo\Tables\Vendors.sql" />
+    <Build Include="dbo\Tables\VideoType.sql" />
+    <Build Include="dbo\Tables\ACCESS_RIGHTS.sql" />
+    <Build Include="dbo\Tables\ADMINSETTING.sql" />
+    <Build Include="dbo\Tables\API_LIVE_DATA_LOG.sql" />
+    <Build Include="dbo\Tables\BOARDSETTING.sql" />
+    <Build Include="dbo\Tables\CAP.sql" />
+    <Build Include="dbo\Tables\COACHCONFIGURATION.sql" />
+    <Build Include="dbo\Tables\DisplayEffect.sql" />
+    <Build Include="dbo\Tables\FontSize.sql" />
+    <Build Include="dbo\Tables\GENERALMESSAGE.sql" />
+    <Build Include="dbo\Tables\HardDiskPass.sql" />
+    <Build Include="dbo\Tables\HUBCONFIG.sql" />
+    <Build Include="dbo\Tables\IntensitySetting.sql" />
+    <Build Include="dbo\Tables\LEGENDLIST.sql" />
+    <Build Include="dbo\Tables\LetterGap.sql" />
+    <Build Include="dbo\Tables\LOGANNOUNCE.sql" />
+    <Build Include="dbo\Tables\LOGCOACHSEQUENCE.sql" />
+    <Build Include="dbo\Tables\LOGDISPLAYBOARD.sql" />
+    <Build Include="dbo\Tables\LOGINUSER.sql" />
+    <Build Include="dbo\Tables\LOGLED_SHORT_OPEN.sql" />
+    <Build Include="dbo\Tables\LOGTRAINMASTER.sql" />
+    <Build Include="dbo\Tables\LOGVDC.sql" />
+    <Build Include="dbo\Tables\MUSICLIST.sql" />
+    <Build Include="dbo\Tables\NTESTRAIN.sql" />
+    <Build Include="dbo\Tables\OVDLINECOLORS.sql" />
+    <Build Include="dbo\Tables\PAYLOD_IPS.sql" />
+    <Build Include="dbo\Tables\PLATFORMEND.sql" />
+    <Build Include="dbo\Tables\PLATFORMNUMBER.sql" />
+    <Build Include="dbo\Tables\RECORDING.sql" />
+    <Build Include="dbo\Tables\REDUNDANT.sql" />
+    <Build Include="dbo\Tables\SCROLLINGSPEED.sql" />
+    <Build Include="dbo\Tables\STATION.sql" />
+    <Build Include="dbo\Tables\SyncChange.sql" />
+    <Build Include="dbo\Tables\SyncConfiguration.sql" />
+    <Build Include="dbo\Functions\SplitString.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_letterGap.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_LEGEND_LIST.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_HUBDETAIL.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_HUBCONFIG.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_HSR_LIST.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_GENERAL_MESSAGE.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_FontSize.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_DisplayEffect.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_COACH_SEQUENCE.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_CGDB_SEND_REPORT.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_BOARDSETTING.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_BOARD_DETAILS_HEALTH.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_BOARD_DETAILS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ALL_PLAYLISTS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ALL_DEVICE_IPS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ADMINSETTING.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ADMIN_SETTINGS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ADD_UPDATE_TRAINMASTER.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ADD_UPDATE_COACH_LEGEND.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ACTIVE_TRUECOLOR_MEDIA.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ACTIVE_PLAYLIST_DATA.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ACCESS_RIGHTS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_DeleteExpiredRecords.sql" />
+    <Build Include="dbo\Stored Procedures\USP_DELETE_TRUE_COLOR.sql" />
+    <Build Include="dbo\Stored Procedures\USP_DELETE_BOARDSETTING.sql" />
+    <Build Include="dbo\Stored Procedures\USP_DELETE_BOARD.sql" />
+    <Build Include="dbo\Stored Procedures\USP_CREATE_SORTLED_MATRIX_DETAILS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_CHECK_TRUE_COLOR_IDENTITY.sql" />
+    <Build Include="dbo\Stored Procedures\USP_CHECK_TRAIN_INFO_EXISTS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_VENDOR_DETAILS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_USERS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_TRAIN_FROM_NTES.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_STATION_CODE.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_MSG.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_LED_SHORT_OPEND.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_HUBCONFIG.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_COACHCONFIGURATION.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_BOARDSETTING.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_ADMINSETTING.sql">
+      <QuotedIdentifier>Off</QuotedIdentifier>
+    </Build>
+    <Build Include="dbo\Stored Procedures\USP_ADD_UPDATE_ACCESS_RIGHTS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_TRAIN_TO_ONLINE.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_LOGDISPLAYBOARD.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_LOGCOACHSEQUENCE.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_LOGANNOUNCE.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ADD_COACH_CONFIGURATION.sql" />
+    <Build Include="dbo\Stored Procedures\USP_ACTIVE_PLAYLIST_FOR_LOGIN_USER.sql" />
+    <Build Include="dbo\Stored Procedures\usp_ACCESS_RIGHTS_CRUD.sql" />
+    <Build Include="dbo\Stored Procedures\sp_UserLogout.sql" />
+    <Build Include="dbo\Stored Procedures\sp_UserLogin.sql" />
+    <Build Include="dbo\Stored Procedures\sp_GetAllSingleLineDisplayBoards.sql">
+      <QuotedIdentifier>Off</QuotedIdentifier>
+    </Build>
+    <Build Include="dbo\Stored Procedures\GET_PF.sql" />
+    <Build Include="dbo\Stored Procedures\USP_UPSERT_API_LIVE_DATA_LOG.sql" />
+    <Build Include="dbo\Stored Procedures\USP_UpdateCapStatus.sql" />
+    <Build Include="dbo\Stored Procedures\USP_UPDATE_TRUE_COLOR.sql" />
+    <Build Include="dbo\Stored Procedures\USP_UPDATE_TRAIN_STATUS_COLOUR.sql" />
+    <Build Include="dbo\Stored Procedures\USP_UPDATE_TRAIN_ONLINE_DGV.sql" />
+    <Build Include="dbo\Stored Procedures\USP_UPDATE_LINE_COLOUR.sql" />
+    <Build Include="dbo\Stored Procedures\USP_UPDATE_COACHMASTER.sql" />
+    <Build Include="dbo\Stored Procedures\USP_SYNC_LEDMATRIX_FROM_APILOG.sql" />
+    <Build Include="dbo\Stored Procedures\USP_SYNC_CGDB_COACH_CONFIGURATION.sql" />
+    <Build Include="dbo\Stored Procedures\USP_SET_ACTIVE_PLAYLIST.sql" />
+    <Build Include="dbo\Stored Procedures\USP_SCHEDULE_MAINTENANCE.sql" />
+    <Build Include="dbo\Stored Procedures\USP_SAVE_VENDOR_DETAILS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_SAVE_UPDATE_BOARDSETTING.sql" />
+    <Build Include="dbo\Stored Procedures\USP_SAVE_TRAIN_MASKING.sql" />
+    <Build Include="dbo\Stored Procedures\USP_SAVE_PLAYLIST.sql" />
+    <Build Include="dbo\Stored Procedures\USP_SAVE_OR_UPDATE_TRAINMASTER_BULK.sql" />
+    <Build Include="dbo\Stored Procedures\USP_MERGE_TRAIN_DETAILS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_MERGE_TRAIN_COACH_SEQUENCE.sql" />
+    <Build Include="dbo\Stored Procedures\USP_MANAGE_PLAYLIST_ITEM.sql" />
+    <Build Include="dbo\Stored Procedures\USP_InsertTrainEntryBulk.sql" />
+    <Build Include="dbo\Stored Procedures\USP_InsertCAP.sql" />
+    <Build Include="dbo\Stored Procedures\USP_INSERT_TRUE_COLOR.sql" />
+    <Build Include="dbo\Stored Procedures\USP_INSERT_TRAIN_MASTER_LOG.sql" />
+    <Build Include="dbo\Stored Procedures\USP_INSERT_MUSIC.sql" />
+    <Build Include="dbo\Stored Procedures\usp_GetVDBModule.sql" />
+    <Build Include="dbo\Stored Procedures\usp_GetAVDModule.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_VideoType.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_VENDOR_DETAILS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_TRUE_COLOR_NEXT_ID.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_TRUE_COLOR_DATA.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_TRAINSDETAILSFORLOWERVERSIONS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_TRAIN_UPDATED_DATA.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_TRAIN_STATUS_COLOUR.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_TRAIN_MASTER.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_TRAIN.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_TOTAL_DEVICE_COUNT.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_TEST.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_STATION_BY_CODE.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_SOUND_PATTERNS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ScrollingSpeed.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_RECORDING.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_PLAYLIST_DATA_OVD.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_PLAYLIST_DATA.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_PLATEFORMS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_PDCCONFIG.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_ONLINE_TRAINS_DATA.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_MUSIC_LIST.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_MESSAGES.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_LOGIN_DETAILS.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_LOGIN.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_LIVE_DATA_TV_PLAYLIST.sql">
+      <QuotedIdentifier>Off</QuotedIdentifier>
+    </Build>
+    <Build Include="dbo\Stored Procedures\USP_GET_LIVE_DATA_OVD.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_LIVE_DATA_Old.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_LIVE_DATA_AVDB.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_LIVE_DATA.sql" />
+    <Build Include="dbo\Stored Procedures\USP_GET_LINE_COLOURS.sql" />
+    <Build Include="dbo\User Defined Types\TrainMasterUDT.sql" />
+    <Build Include="dbo\User Defined Types\TrainRawTableType.sql" />
+    <Build Include="dbo\User Defined Types\TrainUpdatedTableType.sql" />
+  </ItemGroup>
+</Project>

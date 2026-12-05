@@ -1,0 +1,50 @@
+﻿
+CREATE   PROCEDURE [dbo].[USP_INSERT_TRAIN_MASTER_LOG]
+    @TRAIN_NUMBER       NVARCHAR(50),
+    @TRAIN_NAME_ENGLISH NVARCHAR(255),
+    @DESTINATION_CODE   NVARCHAR(50),
+    @ARRIVAL_TIME       NVARCHAR(50),
+    @DEPARTURE_TIME     NVARCHAR(50),
+    @PLATFORM_NUMBER    NVARCHAR(50),
+    @RUNNING_DAYS       NVARCHAR(100),
+    @TRAIN_TYPE         NVARCHAR(100),
+    @TRAIN_CATEOGARY    NVARCHAR(100),
+    @STATUS             NVARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO [dbo].[LOGTRAINMASTER]
+    (
+        [TRAIN_NUMBER],
+        [TRAIN_NAME_ENGLISH],
+        [DESTINATION_CODE],
+        [ARRIVAL_TIME],
+        [DEPARTURE_TIME],
+        [PLATFORM_NUMBER],
+        [RUNNING_DAYS],
+        [TRAIN_TYPE],
+        [TRAIN_CATEOGARY],
+        [STATUS],
+        [LOG_DATE]
+    )
+    VALUES
+    (
+        @TRAIN_NUMBER,
+        @TRAIN_NAME_ENGLISH,
+        @DESTINATION_CODE,
+        @ARRIVAL_TIME,
+        @DEPARTURE_TIME,
+        @PLATFORM_NUMBER,
+        @RUNNING_DAYS,
+        @TRAIN_TYPE,
+        @TRAIN_CATEOGARY,
+
+        CASE 
+            WHEN @STATUS = 'Y' THEN 1
+            ELSE 0
+        END,
+
+        GETDATE()
+    );
+END

@@ -1,4 +1,4 @@
-using Helper;
+﻿using Helper;
 using IPISv2.HealthStatus.OVDTrainInfo;
 using OpenCvSharp;
 using System;
@@ -87,6 +87,9 @@ namespace IPISv2
             public string AdvType { get; set; }
             public string FilePath { get; set; }
             public int PlayDuration { get; set; }
+            public string MessageEnglish { get; set; }
+            public string MessageHindi { get; set; }
+            public string MessageRegional { get; set; }
         }
 
         private sealed class PlaylistLoadResult
@@ -558,7 +561,10 @@ namespace IPISv2
                                     ItemID = ReadInt(reader, "ItemID"),
                                     AdvType = ReadString(reader, "AdvType"),
                                     FilePath = ReadString(reader, "FilePath"),
-                                    PlayDuration = ReadInt(reader, "PlayDuration")
+                                    PlayDuration = ReadInt(reader, "PlayDuration"),
+                                    MessageEnglish = ReadString(reader, "MessageEnglish"),
+                                    MessageHindi = ReadString(reader, "MessageHindi"),
+                                    MessageRegional = ReadString(reader, "MessageRegional")
                                 });
                             }
                         }
@@ -587,7 +593,8 @@ namespace IPISv2
         {
             return string.Join("||", items.Select(x =>
                 x.PlaylistID + "|" + x.ItemID + "|" + x.AdvType + "|" +
-                x.FilePath + "|" + x.PlayDuration));
+                x.FilePath + "|" + x.PlayDuration + "|" + x.MessageEnglish + "|" +
+                x.MessageHindi + "|" + x.MessageRegional));
         }
 
         private void PlaylistWorker(PlaylistMediaItem[] items, CancellationToken token)
@@ -606,9 +613,14 @@ namespace IPISv2
                 if (TrainInfoText.IsTrainInfoType(item.AdvType))
                 {
                     PostStatus("Playing train information | Item " + item.ItemID + " | Playlist " + item.PlaylistName, token);
-                    PlayTrainInfo(token);
+                    string messageEnglish, messageHindi, messageRegional;
+                    GetPlaylistMessages(items, out messageEnglish, out messageHindi, out messageRegional);
+                    PlayTrainInfo(token, messageEnglish, messageHindi, messageRegional);
                     continue;
                 }
+
+                if (IsPlaylistMessage(item))
+                    continue; // message content is shown in the reserved ticker row during TRAININFO
 
                 string path = ResolveMediaPath(item.FilePath);
                 if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
@@ -639,10 +651,45 @@ namespace IPISv2
             }
         }
 
+        private static bool IsPlaylistMessage(PlaylistMediaItem item)
+        {
+            return item != null && string.Equals((item.AdvType ?? string.Empty).Trim(),
+                "MESSAGE", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void GetPlaylistMessages(PlaylistMediaItem[] items,
+            out string english, out string hindi, out string regional)
+        {
+            english = hindi = regional = string.Empty;
+            if (items == null) return;
+
+            // Prefer an explicit MESSAGE playlist item. If the message columns are attached to
+            // another playlist row, use the first row that contains any message text.
+            PlaylistMediaItem source = items.FirstOrDefault(x => IsPlaylistMessage(x) &&
+                HasAnyMessage(x));
+            if (source == null)
+                source = items.FirstOrDefault(HasAnyMessage);
+
+            if (source != null)
+            {
+                english = source.MessageEnglish ?? string.Empty;
+                hindi = source.MessageHindi ?? string.Empty;
+                regional = source.MessageRegional ?? string.Empty;
+            }
+        }
+
+        private static bool HasAnyMessage(PlaylistMediaItem item)
+        {
+            return item != null &&
+                (!string.IsNullOrWhiteSpace(item.MessageEnglish) ||
+                 !string.IsNullOrWhiteSpace(item.MessageHindi) ||
+                 !string.IsNullOrWhiteSpace(item.MessageRegional));
+        }
+
         // TRAININFO has no media file: the table is drawn from the database by the shared TrainInfoPlayer and shown through
         // the same _preview.Present() path as images and videos. Returns when the item is finished (every configured
         // language has been shown for its PTO), so the playlist worker continues with the next item.
-        private void PlayTrainInfo(CancellationToken token)
+        private void PlayTrainInfo(CancellationToken token, string messageEnglish, string messageHindi, string messageRegional)
         {
             try
             {
@@ -652,7 +699,7 @@ namespace IPISv2
                         frame => _preview.Present(frame), _playbackResume, PostStatus);
                 }
 
-                _trainInfoPlayer.Play(token);
+                _trainInfoPlayer.Play(token, messageEnglish, messageHindi, messageRegional);
             }
             catch (OperationCanceledException)
             {

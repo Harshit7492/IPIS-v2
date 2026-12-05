@@ -1,0 +1,6 @@
+﻿CREATE PROC [dbo].[USP_GET_TRAIN] 
+@TrainNumber int
+AS
+BEGIN
+SELECT * FROM TrainUpdatedData(NOLOCK) WHERE TRAIN_NUMBER =@TrainNumber
+END

@@ -1,0 +1,19 @@
+﻿CREATE PROCEDURE USP_DELETE_BOARDSETTING
+(
+    @BOARD_ID INT
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @errorMsg INT = 0;
+
+    BEGIN TRY
+        DELETE FROM BOARDSETTING WHERE BOARD_ID = @BOARD_ID;
+        SET @errorMsg = 1;
+    END TRY
+    BEGIN CATCH
+        SET @errorMsg = 0;
+    END CATCH
+
+    SELECT @errorMsg AS Msg;
+END

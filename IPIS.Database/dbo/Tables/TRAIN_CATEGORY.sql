@@ -1,0 +1,8 @@
+﻿CREATE TABLE [dbo].[TRAIN_CATEGORY] (
+    [ID]            INT            IDENTITY (1, 1) NOT NULL,
+    [CATEGORY_NAME] NVARCHAR (100) NOT NULL,
+    [IS_ACTIVE]     BIT            DEFAULT ((1)) NOT NULL,
+    [CREATED_DATE]  DATETIME       DEFAULT (getdate()) NOT NULL,
+    PRIMARY KEY CLUSTERED ([ID] ASC)
+);
+

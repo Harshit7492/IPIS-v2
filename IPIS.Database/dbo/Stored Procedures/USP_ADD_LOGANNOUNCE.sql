@@ -1,0 +1,46 @@
+﻿
+CREATE   PROCEDURE [dbo].[USP_ADD_LOGANNOUNCE]
+(
+    @USER_NAME              NVARCHAR(100),
+    @USER_TYPE              NVARCHAR(50),
+    @TRAIN_NUMBER           NVARCHAR(50),
+    @TRAIN_NAME_ENGLISH     NVARCHAR(200),
+    @ARRIVAL_TIME           NVARCHAR(50),
+    @DEPARTURE_TIME         NVARCHAR(50),
+    @TRAIN_STATUS_ENGLISH   NVARCHAR(100),
+    @PLATFORM_NUMBER        NVARCHAR(50),
+    @TRAIN_DATE             DATE
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    INSERT INTO [dbo].[LOGANNOUNCE]
+    (
+        [LOG_DATE],
+        [USER_NAME],
+        [USER_TYPE],
+        [TRAIN_NUMBER],
+        [TRAIN_NAME_ENGLISH],
+        [ARRIVAL_TIME],
+        [DEPARTURE_TIME],
+        [TRAIN_STATUS_ENGLISH],
+        [PLATFORM_NUMBER],
+        [TRAIN_DATE]
+    )
+    VALUES
+    (
+        GETDATE(),
+        @USER_NAME,
+        @USER_TYPE,
+        @TRAIN_NUMBER,
+        @TRAIN_NAME_ENGLISH,
+        @ARRIVAL_TIME,
+        @DEPARTURE_TIME,
+        @TRAIN_STATUS_ENGLISH,
+        @PLATFORM_NUMBER,
+        @TRAIN_DATE
+    );
+
+    SELECT SCOPE_IDENTITY() AS Id;
+END

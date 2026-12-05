@@ -1,4 +1,4 @@
-using IPISv2.HealthStatus.OVDTrainInfo;
+﻿using IPISv2.HealthStatus.OVDTrainInfo;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -18,8 +18,8 @@ namespace IPISv2
     /// arrival + departure + platform.
     ///
     /// Borders are calculated once in the constructor and reused for every frame, so every vertical border has the same
-    /// X on every row and every horizontal border runs across the whole table. Text is clipped to its own cell and
-    /// condensed horizontally when it is too wide, never overlapping a neighbour.
+    /// X on every row and every horizontal border runs across the whole table. Text is clipped to its own cell.
+    /// Long train-cell text scrolls horizontally without being compressed.
     ///
     /// Everything is drawn in memory (one reusable Bitmap); no image file is ever written. Not thread-safe: use it from
     /// the playback thread only.
@@ -33,7 +33,6 @@ namespace IPISv2
         private const int ColumnCount = 5;
 
         private const int PadX = 2;               // text padding inside a cell
-        private const float MinCondense = 0.55f;  // narrowest horizontal squeeze before the text is simply clipped
 
         private readonly int _width;
         private readonly int _height;
@@ -43,11 +42,12 @@ namespace IPISv2
         private readonly int[] _ys;                              // horizontal border Y positions, fixed for the renderer's life
 
         private readonly Bitmap _bitmap;
-        private readonly Font _latinFont;
-        private readonly Font _indicFont;
+        private readonly Font _englishFont;
+        private readonly Font _hindiFont;
+        private readonly Font _regionalFont;
         private readonly StringFormat _format;
-        private readonly float _latinInkTop;
-        private readonly float _latinInkHeight;
+        private readonly float _englishInkTop;
+        private readonly float _englishInkHeight;
         private bool _disposed;
 
         public TrainInfoRenderer(int width, int height, int rowHeight)
@@ -78,9 +78,9 @@ namespace IPISv2
             _ys[_rows] = height - 1;
 
             int fontPx = Math.Max(6, _rowHeight - 5);
-            _latinFont = CreateFont(new[] { "Consolas", "Lucida Console", "Courier New" }, fontPx, true);
-            // Consolas has no Indic glyphs: Hindi / Regional text always uses an Indic-capable font.
-            _indicFont = CreateFont(new[] { "Nirmala UI", "Mangal", "Arial Unicode MS", "Segoe UI" }, fontPx, false);
+            _englishFont = CreateFont(new[] { "Arial", "Liberation Sans", "Segoe UI" }, fontPx, false);
+            _hindiFont = CreateFont(new[] { "Kokila", "Mangal", "Nirmala UI", "Segoe UI" }, fontPx, false);
+            _regionalFont = CreateFont(new[] { "Nirmala UI", "Mangal", "Arial Unicode MS", "Segoe UI" }, fontPx, false);
 
             _format = (StringFormat)StringFormat.GenericTypographic.Clone();
             _format.Alignment = StringAlignment.Near;
@@ -92,10 +92,10 @@ namespace IPISv2
             // breaks font.Name and every later use of font.FontFamily with "Parameter is not valid").
             using (var path = new GraphicsPath())
             {
-                path.AddString("0H", _latinFont.FontFamily, (int)_latinFont.Style, _latinFont.Size, new PointF(0f, 0f), _format);
+                path.AddString("0H", _englishFont.FontFamily, (int)_englishFont.Style, _englishFont.Size, new PointF(0f, 0f), _format);
                 RectangleF bounds = path.GetBounds();
-                _latinInkTop = bounds.Top;
-                _latinInkHeight = bounds.Height > 0f ? bounds.Height : _latinFont.Size * 0.7f;
+                _englishInkTop = bounds.Top;
+                _englishInkHeight = bounds.Height > 0f ? bounds.Height : _englishFont.Size * 0.7f;
             }
 
             _bitmap = new Bitmap(width, height, PixelFormat.Format24bppRgb);
@@ -105,16 +105,16 @@ namespace IPISv2
         public int RowsPerPage { get { return _rows; } }
 
         /// <summary>Prepares one screen of one language (names, status texts, times) for up to RowsPerPage trains.</summary>
-        public TrainInfoPage PreparePage(IList<TrainInfoRow> trains, string language)
+        public TrainInfoPage PreparePage(IList<TrainInfoRow> trains, string language, int rowSlots)
         {
-            return TrainInfoText.BuildPage(trains, language, _rows);
+            return TrainInfoText.BuildPage(trains, language, rowSlots);
         }
 
         /// <summary>
         /// Draws one complete table and returns it as a new CV_8UC3 (BGR) Mat of exactly width x height.
         /// The caller owns (and disposes) the Mat; the preview copies it, so it can be disposed right after Present().
         /// </summary>
-        public OpenCvSharp.Mat Render(TrainRowView[] rows, TrainInfoPalette palette)
+        public OpenCvSharp.Mat Render(TrainRowView[] rows, TrainInfoPalette palette, string language, float tickerOffsetPixels)
         {
             if (_disposed)
                 throw new ObjectDisposedException("TrainInfoRenderer");
@@ -129,7 +129,7 @@ namespace IPISv2
 
                 g.Clear(palette.Background);
                 DrawGrid(g, rows, palette);
-                DrawText(g, rows, palette);
+                DrawText(g, rows, palette, language, tickerOffsetPixels);
             }
 
             return ToMat();
@@ -179,7 +179,8 @@ namespace IPISv2
         // Text
         // -------------------------------------------------------------------------------------------------
 
-        private void DrawText(Graphics g, TrainRowView[] rows, TrainInfoPalette palette)
+        private void DrawText(Graphics g, TrainRowView[] rows, TrainInfoPalette palette,
+            string language, float tickerOffsetPixels)
         {
             for (int r = 0; r < _rows; r++)
             {
@@ -192,6 +193,13 @@ namespace IPISv2
                 if (height <= 0)
                     continue;
 
+                if (view.IsTicker)
+                {
+                    DrawTicker(g, view.Status, view.StatusColor ?? palette.MessageLine,
+                        CellRect(0, ColumnCount - 1, top, height), language, tickerOffsetPixels);
+                    continue;
+                }
+
                 if (view.IsStatusRow)
                 {
                     // A train's own StatusColour wins; the global message colour is the fallback.
@@ -199,22 +207,22 @@ namespace IPISv2
 
                     if (view.FullWidth)
                     {
-                        DrawCellText(g, view.Status, statusColor, CellRect(0, ColumnCount - 1, top, height), true);
+                        DrawCellText(g, view.Status, statusColor, CellRect(0, ColumnCount - 1, top, height), true, language, tickerOffsetPixels);
                     }
                     else
                     {
-                        DrawCellText(g, view.No, palette.TrainNo, CellRect(0, 0, top, height), true);
-                        DrawCellText(g, view.Name, palette.TrainName, CellRect(1, 1, top, height), false);
-                        DrawCellText(g, view.Status, statusColor, CellRect(2, 4, top, height), true);
+                        DrawCellText(g, view.No, palette.TrainNo, CellRect(0, 0, top, height), true, language, tickerOffsetPixels);
+                        DrawCellText(g, view.Name, palette.TrainName, CellRect(1, 1, top, height), false, language, tickerOffsetPixels);
+                        DrawCellText(g, view.Status, statusColor, CellRect(2, 4, top, height), true, language, tickerOffsetPixels);
                     }
                     continue;
                 }
 
-                DrawCellText(g, view.No, palette.TrainNo, CellRect(0, 0, top, height), true);
-                DrawCellText(g, view.Name, palette.TrainName, CellRect(1, 1, top, height), false);
-                DrawCellText(g, view.Arrival, palette.TrainTime, CellRect(2, 2, top, height), true);
-                DrawCellText(g, view.Departure, palette.TrainTime, CellRect(3, 3, top, height), true);
-                DrawCellText(g, view.Platform, palette.TrainPf, CellRect(4, 4, top, height), true);
+                DrawCellText(g, view.No, palette.TrainNo, CellRect(0, 0, top, height), true, language, tickerOffsetPixels);
+                DrawCellText(g, view.Name, palette.TrainName, CellRect(1, 1, top, height), false, language, tickerOffsetPixels);
+                DrawCellText(g, view.Arrival, palette.TrainTime, CellRect(2, 2, top, height), true, language, tickerOffsetPixels);
+                DrawCellText(g, view.Departure, palette.TrainTime, CellRect(3, 3, top, height), true, language, tickerOffsetPixels);
+                DrawCellText(g, view.Platform, palette.TrainPf, CellRect(4, 4, top, height), true, language, tickerOffsetPixels);
             }
         }
 
@@ -226,49 +234,111 @@ namespace IPISv2
             return new Rectangle(left, top, Math.Max(0, right - left + 1), height);
         }
 
-        private void DrawCellText(Graphics g, string text, Color color, Rectangle cell, bool center)
+        private void DrawCellText(Graphics g, string text, Color color, Rectangle cell, bool center,
+            string language, float offsetPixels)
         {
             if (string.IsNullOrEmpty(text) || cell.Width <= 2 * PadX || cell.Height <= 0)
                 return;
 
-            // Hindi / Regional text (anything beyond ASCII) uses the Indic font, digits and Latin text the Latin font.
-            bool indic = !TrainInfoText.IsAscii(text);
-            Font font = indic ? _indicFont : _latinFont;
-
-            // Fit: squeeze horizontally when too wide (the row height stays constant), then clip to the cell.
+            Font font = GetFont(language);
+            bool indic = language == TrainInfoText.Hindi || language == TrainInfoText.Regional;
             float textWidth = g.MeasureString(text, font, PointF.Empty, _format).Width;
+            if (textWidth <= 0f)
+                return;
+
             float available = cell.Width - 2 * PadX;
-            float scaleX = 1f;
-            if (textWidth > available && textWidth > 0f)
-                scaleX = Math.Max(MinCondense, available / textWidth);
-            float drawWidth = textWidth * scaleX;
+            bool scroll = textWidth > available;
+            float x;
+            if (scroll)
+            {
+                // Preserve the original per-cell marquee: long train names/statuses move left
+                // inside their own clipped cell at 24 px/sec and are never squeezed.
+                const float scrollGapPixels = 16f;
+                float cycle = textWidth + available + scrollGapPixels;
+                float travel = offsetPixels % cycle;
+                x = cell.Left + PadX - travel;
+            }
+            else
+            {
+                x = center ? cell.Left + (cell.Width - textWidth) / 2f : cell.Left + PadX;
+                x = (float)Math.Round(Math.Max(x, cell.Left + 1));
+            }
 
-            float x = center ? cell.Left + (cell.Width - drawWidth) / 2f : cell.Left + PadX;
-            x = (float)Math.Round(Math.Max(x, cell.Left + 1));
-
-            // Vertical centring on the ink of the text (not on the font's line box).
             float inkTop, inkHeight;
             if (indic)
                 MeasureInk(text, font, out inkTop, out inkHeight);
             else
             {
-                inkTop = _latinInkTop;
-                inkHeight = _latinInkHeight;
+                inkTop = _englishInkTop;
+                inkHeight = _englishInkHeight;
             }
             float y = (float)Math.Round(cell.Top + (cell.Height - inkHeight) / 2f - inkTop);
 
-            g.TextRenderingHint = indic ? TextRenderingHint.AntiAliasGridFit : TextRenderingHint.SingleBitPerPixelGridFit;
+            g.TextRenderingHint = indic
+                ? TextRenderingHint.AntiAliasGridFit
+                : TextRenderingHint.SingleBitPerPixelGridFit;
 
             GraphicsState state = g.Save();
             try
             {
-                g.SetClip(cell);                       // never paints outside its own cell
-                g.TranslateTransform(x, y);
-                if (scaleX < 0.999f)
-                    g.ScaleTransform(scaleX, 1f);
-
+                g.SetClip(cell);
                 using (var brush = new SolidBrush(color))
-                    g.DrawString(text, font, brush, 0f, 0f, _format);
+                    g.DrawString(text, font, brush, x, y, _format);
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
+        private Font GetFont(string language)
+        {
+            if (language == TrainInfoText.Hindi) return _hindiFont;
+            if (language == TrainInfoText.Regional) return _regionalFont;
+            return _englishFont;
+        }
+
+        // Full-width message ticker in the reserved bottom row.
+        private void DrawTicker(Graphics g, string text, Color color, Rectangle cell,
+            string language, float offsetPixels)
+        {
+            if (string.IsNullOrWhiteSpace(text) || cell.Width <= 2 * PadX || cell.Height <= 0)
+                return;
+
+            Font font = GetFont(language);
+            float textWidth = g.MeasureString(text, font, PointF.Empty, _format).Width;
+            if (textWidth <= 0f) return;
+
+            const float gap = 36f;
+            float cycle = textWidth + gap;
+            float offset = offsetPixels % cycle;
+            float x = cell.Left + PadX - offset;
+
+            float inkTop, inkHeight;
+            if (language == TrainInfoText.English)
+            {
+                inkTop = _englishInkTop;
+                inkHeight = _englishInkHeight;
+            }
+            else
+            {
+                MeasureInk(text, font, out inkTop, out inkHeight);
+            }
+
+            float y = (float)Math.Round(cell.Top + (cell.Height - inkHeight) / 2f - inkTop);
+            g.TextRenderingHint = language == TrainInfoText.English
+                ? TextRenderingHint.SingleBitPerPixelGridFit
+                : TextRenderingHint.AntiAliasGridFit;
+
+            GraphicsState state = g.Save();
+            try
+            {
+                g.SetClip(cell);
+                using (var brush = new SolidBrush(color))
+                {
+                    for (float drawX = x; drawX < cell.Right; drawX += cycle)
+                        g.DrawString(text, font, brush, drawX, y, _format);
+                }
             }
             finally
             {
@@ -372,8 +442,9 @@ namespace IPISv2
             _disposed = true;
 
             _bitmap.Dispose();
-            _latinFont.Dispose();
-            _indicFont.Dispose();
+            _englishFont.Dispose();
+            _hindiFont.Dispose();
+            _regionalFont.Dispose();
             _format.Dispose();
         }
     }

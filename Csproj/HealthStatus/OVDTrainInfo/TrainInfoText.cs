@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -27,13 +27,14 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
 
         public string Status = string.Empty;   // non-empty => status row: arrival/departure/platform cells are merged
         public bool FullWidth;                 // message spans ALL columns (used for "no train information")
+        public bool IsTicker;                  // scrolling playlist message in the reserved bottom row
         public Color? StatusColor;             // this train's StatusColour, or null => palette.MessageLine
 
         public bool IsStatusRow { get { return Status.Length > 0; } }
 
         public string Signature()
         {
-            return No + "|" + Name + "|" + Arrival + "|" + Departure + "|" + Platform + "|" + Status;
+            return No + "|" + Name + "|" + Arrival + "|" + Departure + "|" + Platform + "|" + Status + "|" + IsTicker;
         }
     }
 

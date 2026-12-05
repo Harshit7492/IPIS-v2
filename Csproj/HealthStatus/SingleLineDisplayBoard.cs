@@ -421,12 +421,12 @@ namespace IPISv2.HealthStatusReport
                     if (!textChanged && !faultsChanged)
                         continue;
                     //!------------------------------Below commented for debug only-----------------------------------!
-                    //if (row.BoardPreview != null && IsHostReachable(board.BoardIp))
-                    //{
+                    if (row.BoardPreview != null && IsHostReachable(board.BoardIp))
+                    {
                         RenderBoardFrame(row.BoardPreview, displayText, fontSize, LANG_ENGLISH, faultString);
                         row.LastRenderedText = displayText;
                         row.LastRenderedFaultString = faultString;
-                    //}
+                    }
                 }
             }
         }

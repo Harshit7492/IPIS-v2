@@ -1,0 +1,22 @@
+﻿CREATE TYPE [dbo].[TrainRawTableType] AS TABLE (
+    [TrainNumber]       VARCHAR (20)    NULL,
+    [TrainName]         NVARCHAR (400)  NULL,
+    [Src]               VARCHAR (20)    NULL,
+    [Dstn]              VARCHAR (20)    NULL,
+    [ArrTime]           VARCHAR (50)    NULL,
+    [DepTime]           VARCHAR (50)    NULL,
+    [SArrTime]          VARCHAR (50)    NULL,
+    [SDepTime]          VARCHAR (50)    NULL,
+    [PfNo]              VARCHAR (20)    NULL,
+    [CoachPosition]     NVARCHAR (1000) NULL,
+    [ADFlag]            VARCHAR (10)    NULL,
+    [Status]            VARCHAR (10)    NULL,
+    [ShortTime]         VARCHAR (50)    NULL,
+    [TrainStatus]       NVARCHAR (100)  NULL,
+    [TrainType]         VARCHAR (20)    NULL,
+    [LateStatus]        VARCHAR (50)    NULL,
+    [TadbSend]          INT             NULL,
+    [TrainCategory]     VARCHAR (50)    NULL,
+    [StnSrNo]           INT             NULL,
+    [trainReversalFlag] BIT             NULL);
+

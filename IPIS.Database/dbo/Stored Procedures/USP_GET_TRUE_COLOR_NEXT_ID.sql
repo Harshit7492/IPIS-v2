@@ -1,0 +1,10 @@
+﻿CREATE PROCEDURE [dbo].[USP_GET_TRUE_COLOR_NEXT_ID]
+    @UserId NVARCHAR(50)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT ISNULL(MAX(ID), 0) + 1
+    FROM dbo.TrueColor
+    WHERE UserId = @UserId;
+END;

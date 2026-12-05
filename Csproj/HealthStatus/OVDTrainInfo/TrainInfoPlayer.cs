@@ -1,6 +1,7 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.Threading;
 
 namespace IPISv2.HealthStatus.OVDTrainInfo
@@ -53,7 +54,7 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
         }
 
         /// <summary>Plays the item once. Throws OperationCanceledException when cancelled (the caller ignores it).</summary>
-        public void Play(CancellationToken token)
+        public void Play(CancellationToken token, string messageEnglish, string messageHindi, string messageRegional)
         {
             _status("TRAININFO: loading train information...", token);
 
@@ -80,16 +81,22 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
             double pto = data.Settings.Pto > 0 ? data.Settings.Pto : DefaultPtoSeconds;
             string notes = BuildNotes(data);
 
+            int rowsPerPage = Math.Max(1, _renderer.RowsPerPage - 1); // reserve the final physical row for the ticker
+
             if (data.Rows.Count == 0)
             {
-                // Empty result: show an empty table with a message, once, for one PTO.
-                ShowFrame(TrainInfoText.MessageRows("NO TRAIN INFORMATION"), data.Palette);
                 _status("TRAININFO: no trains | PTO " + pto.ToString("0.#") + " s" + notes, token);
-                Delay(pto, token);
+                foreach (string language in languages)
+                {
+                    var emptyRows = new TrainRowView[_renderer.RowsPerPage];
+                    emptyRows[0] = new TrainRowView { Status = "NO TRAIN INFORMATION", FullWidth = true };
+                    emptyRows = AddTickerRow(emptyRows,
+                        SelectMessage(language, messageEnglish, messageHindi, messageRegional), data.Palette);
+                    ShowFrameFor(emptyRows, data.Palette, language, pto, token);
+                }
                 return;
             }
 
-            int rowsPerPage = _renderer.RowsPerPage;
             int pageCount = (data.Rows.Count + rowsPerPage - 1) / rowsPerPage;
             double screenSeconds = DividePtoAmongLanguages ? pto / languages.Count : pto;
 
@@ -117,7 +124,11 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
 
                 var trains = data.Rows.GetRange(pageIndex * rowsPerPage,
                     Math.Min(rowsPerPage, data.Rows.Count - pageIndex * rowsPerPage));
-                TrainInfoPage page = _renderer.PreparePage(trains, language);
+                TrainInfoPage page = _renderer.PreparePage(trains, language, rowsPerPage);
+                string tickerText = SelectMessage(language, messageEnglish, messageHindi, messageRegional);
+                page.Frame0 = AddTickerRow(page.Frame0, tickerText, data.Palette);
+                if (page.Frame1 != null)
+                    page.Frame1 = AddTickerRow(page.Frame1, tickerText, data.Palette);
 
                 _status("TRAININFO: " + LanguageName(language) + " | page " + (pageIndex + 1) + "/" + pageCount +
                         " | " + data.Rows.Count + " train(s) | PTO " + screenSeconds.ToString("0.#") + " s | screen " +
@@ -127,7 +138,7 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
                 {
                     try
                     {
-                        ShowFrame(page.Frame0, data.Palette);
+                        ShowFrameFor(page.Frame0, data.Palette, language, screenSeconds / 2.0, token);
                     }
                     catch (Exception ex)
                     {
@@ -135,23 +146,85 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
                         throw;
                     }
                     
-                    Delay(screenSeconds / 2.0, token);
-                    ShowFrame(page.Frame1, data.Palette);
-                    Delay(screenSeconds / 2.0, token);
+                    ShowFrameFor(page.Frame1, data.Palette, language, screenSeconds / 2.0, token);
                 }
                 else
                 {
-                    ShowFrame(page.Frame0, data.Palette);
-                    Delay(screenSeconds, token);
+                    ShowFrameFor(page.Frame0, data.Palette, language, screenSeconds, token);
                 }
             }
         }
 
-        // Render -> Present. The preview copies the Mat, so it is disposed straight away.
-        private void ShowFrame(TrainRowView[] rows, TrainInfoPalette palette)
+        private static string SelectMessage(string language, string english, string hindi, string regional)
         {
-            using (OpenCvSharp.Mat frame = _renderer.Render(rows, palette))
-                _present(frame);
+            string selected = language == TrainInfoText.Hindi ? hindi :
+                language == TrainInfoText.Regional ? regional : english;
+
+            if (!string.IsNullOrWhiteSpace(selected))
+                return TrainInfoText.Sanitize(selected);
+
+            if (language == TrainInfoText.Hindi)
+                return "भारतीय रेलवे में आपका स्वागत है";
+
+            // The regional language varies by station. Prefer the supplied English message if the
+            // regional translation is absent; do not guess whether the regional script is Marathi,
+            // Gujarati, Tamil, or another language.
+            if (language == TrainInfoText.Regional && !string.IsNullOrWhiteSpace(english))
+                return TrainInfoText.Sanitize(english);
+
+            return "Welcome to Indian Railways";
+        }
+
+        private TrainRowView[] AddTickerRow(TrainRowView[] rows, string message, TrainInfoPalette palette)
+        {
+            // Train rows are prepared for the available train slots (physical rows minus one).
+            // Expand to the renderer's full height and put the ticker in the final physical row.
+            var completeRows = new TrainRowView[_renderer.RowsPerPage];
+            if (rows != null && completeRows.Length > 1)
+                Array.Copy(rows, completeRows, Math.Min(rows.Length, completeRows.Length - 1));
+
+            completeRows[completeRows.Length - 1] = new TrainRowView
+            {
+                Status = message,
+                FullWidth = true,
+                IsTicker = true,
+                StatusColor = palette == null ? (Color?)null : palette.MessageLine
+            };
+            return completeRows;
+        }
+
+        // Render -> Present repeatedly while the screen's PTO elapses, advancing the ticker only
+        // while playback is running. The pause/resume event therefore pauses both PTO and marquee.
+        private void ShowFrameFor(TrainRowView[] rows, TrainInfoPalette palette, string language,
+            double seconds, CancellationToken token)
+        {
+            double remainingMs = Math.Max(0.0, seconds) * 1000.0;
+            double offsetPixels = 0.0;
+            var interval = Stopwatch.StartNew();
+
+            while (remainingMs > 0 && !token.IsCancellationRequested)
+            {
+                if (!_resume.IsSet)
+                {
+                    _resume.Wait(token);
+                    interval.Restart();
+                    continue;
+                }
+
+                using (OpenCvSharp.Mat frame = _renderer.Render(rows, palette, language, (float)offsetPixels))
+                    _present(frame);
+
+                token.WaitHandle.WaitOne(40);
+                if (_resume.IsSet)
+                {
+                    double elapsed = interval.Elapsed.TotalMilliseconds;
+                    remainingMs -= elapsed;
+                    offsetPixels += elapsed * 0.024; // 24 pixels per second
+                }
+                interval.Restart();
+            }
+
+            token.ThrowIfCancellationRequested();
         }
 
         // Cancellation-aware, pause-aware delay: only time spent playing counts (like PlayImage).

@@ -1,0 +1,10 @@
+﻿CREATE TABLE [dbo].[PAYLOD_IPS] (
+    [ID]          INT           IDENTITY (1, 1) NOT NULL,
+    [DEVICE_NAME] VARCHAR (100) NULL,
+    [IP]          VARCHAR (50)  NULL,
+    [PF_NO]       VARCHAR (50)  NULL,
+    [VENDOR_CODE] VARCHAR (100) NULL,
+    [LOG_TIME]    DATETIME      NULL,
+    PRIMARY KEY CLUSTERED ([ID] ASC)
+);
+

@@ -1,0 +1,15 @@
+﻿CREATE PROCEDURE USP_UPDATE_TRAIN_STATUS_COLOUR
+(
+    @StatusCode NVARCHAR(10),
+    @TrainStatus NVARCHAR(100),
+    @StatusColour NVARCHAR(50)
+)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    UPDATE TRAINSTATUS
+    SET StatusColour = @StatusColour
+    WHERE STATUS_CODE = @StatusCode
+      AND STATUS_ENGLISH = @TrainStatus;
+END
