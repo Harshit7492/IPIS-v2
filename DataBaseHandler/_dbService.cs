@@ -2329,6 +2329,7 @@ namespace DataBaseHandler
                             StartDateTime = playlist.StartDateTime,
                             EndDateTime = playlist.EndDateTime,
                             ItemIDs = playlist.ItemIDs,
+                            FLagRepeat = playlist.FlagRepeat,
                             UserId = playlist.UserId,
                             UserName = playlist.UserName,
                             TVLineCount = playlist.TVLineCount

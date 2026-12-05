@@ -57,7 +57,7 @@ namespace IPISv2
             tabPageVdbLivePreview.Padding = new Padding(5, 6, 5, 6);
             tabPageVdbLivePreview.Size = new Size(1325, 828);
             tabPageVdbLivePreview.TabIndex = 1;
-            tabPageVdbLivePreview.Text = "  VDB Live Preview  ";
+            tabPageVdbLivePreview.Text = "  VDB/AVD Live Preview  ";
             tabPageVdbLivePreview.UseVisualStyleBackColor = true;
             //
             // ucHSR

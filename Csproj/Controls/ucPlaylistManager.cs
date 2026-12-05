@@ -21,10 +21,11 @@ namespace IPIS
         {
             InitializeComponent();
             Load += ucPlaylistManager_Load;
-            cmbRepeat.SelectedIndex = 0;
             cmbPlaylistType.SelectedIndex = -1;
             dtpStartDateTime.Value = DateTime.Now;
             dtpEndDateTime.Value = DateTime.Now.AddHours(1);
+            chkRepeatCount.CheckedChanged += chkRepeatCount_CheckedChanged;
+            UpdateRepeatModeControls();
         }
 
         private void ucPlaylistManager_Load(object sender, EventArgs e)
@@ -53,6 +54,7 @@ namespace IPIS
                 dt.Columns.Add("PlaylistType", typeof(string));
                 dt.Columns.Add("IsActive", typeof(bool));
                 dt.Columns.Add("Repeat", typeof(int));
+                dt.Columns.Add("FlagRepeat", typeof(int));
                 dt.Columns.Add("StartDateTime", typeof(DateTime));
                 dt.Columns.Add("EndDateTime", typeof(DateTime));
                 dt.Columns.Add("TVLineCount", typeof(string));
@@ -67,10 +69,23 @@ namespace IPIS
                         item.PlaylistType,
                         item.IsActive,
                         item.Repeat,
+                        item.FlagRepeat,
                         item.StartDateTime ?? (object)DBNull.Value,
                         item.EndDateTime ?? (object)DBNull.Value,
                         item.TVLineCount ?? "4"
                     );
+                }
+
+                // Ensure the grid has a FlagRepeat column (needed when AutoGenerateColumns = false)
+                if (!dataGridViewPlaylists.Columns.Contains("FlagRepeat"))
+                {
+                    dataGridViewPlaylists.Columns.Add(new DataGridViewTextBoxColumn
+                    {
+                        Name = "FlagRepeat",
+                        DataPropertyName = "FlagRepeat",
+                        HeaderText = "FlagRepeat",
+                        Visible = false
+                    });
                 }
 
                 dataGridViewPlaylists.DataSource = dt;
@@ -120,8 +135,14 @@ namespace IPIS
             chkPlaylistActive.Checked =
                 Convert.ToBoolean(row.Cells["IsActive"].Value);
 
-            cmbRepeat.Text =
+            txtRepeatCount.Text =
                 row.Cells["Repeat"].Value?.ToString() ?? "1";
+            chkRepeatCount.Checked =
+                row.DataGridView.Columns.Contains("FlagRepeat") &&
+                row.Cells["FlagRepeat"].Value != null &&
+                row.Cells["FlagRepeat"].Value != DBNull.Value &&
+                Convert.ToInt32(row.Cells["FlagRepeat"].Value) == 1;
+            UpdateRepeatModeControls();
 
             dtpStartDateTime.Value =
                 ToDateOrDefault(
@@ -449,6 +470,24 @@ namespace IPIS
             }
         }
 
+        private void chkRepeatCount_CheckedChanged(object sender, EventArgs e)
+        {
+            UpdateRepeatModeControls();
+        }
+
+        private void UpdateRepeatModeControls()
+        {
+            bool repeatCountMode = chkRepeatCount.Checked;
+
+            // Keep the repeat value visible in both modes.
+            // It is editable only when Repeat Count is checked.
+            txtRepeatCount.Enabled = repeatCountMode;
+            txtRepeatCount.Visible = true;
+
+            dtpStartDateTime.Enabled = !repeatCountMode;
+            dtpEndDateTime.Enabled = !repeatCountMode;
+        }
+
         private bool IsPlaylistFormValid()
         {
             if (string.IsNullOrWhiteSpace(txtPlaylistName.Text))
@@ -465,18 +504,30 @@ namespace IPIS
                 return false;
             }
 
-            if (dtpStartDateTime.Value >= dtpEndDateTime.Value)
+            if (chkRepeatCount.Checked)
             {
-                MessageBox.Show("End date/time must be after start date/time.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                dtpEndDateTime.Focus();
-                return false;
+                if (!int.TryParse(txtRepeatCount.Text.Trim(), out int repeatCount) || repeatCount <= 0)
+                {
+                    MessageBox.Show("Please enter a valid Repeat Count greater than zero.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    txtRepeatCount.Focus();
+                    return false;
+                }
             }
-
-            if (dtpEndDateTime.Value < DateTime.Now)
+            else
             {
-                MessageBox.Show("End date/time cannot be in the past.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                dtpEndDateTime.Focus();
-                return false;
+                if (dtpStartDateTime.Value >= dtpEndDateTime.Value)
+                {
+                    MessageBox.Show("End date/time must be after start date/time.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    dtpEndDateTime.Focus();
+                    return false;
+                }
+
+                if (dtpEndDateTime.Value < DateTime.Now)
+                {
+                    MessageBox.Show("End date/time cannot be in the past.", "Validation", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    dtpEndDateTime.Focus();
+                    return false;
+                }
             }
 
             return true;
@@ -484,8 +535,8 @@ namespace IPIS
 
         private TrueColorPlaylist BuildPlaylistFromForm(bool isNew)
         {
-            int.TryParse(cmbRepeat.Text, out int repeat);
-            if (repeat == 0) repeat = 1;
+            int.TryParse(txtRepeatCount.Text.Trim(), out int repeat);
+            if (repeat <= 0) repeat = 1;
 
             string itemIds = null;
             if (_currentPlaylistItemIds != null && _currentPlaylistItemIds.Count > 0)
@@ -500,6 +551,7 @@ namespace IPIS
                 PlaylistType = cmbPlaylistType.Text.Trim(),
                 IsActive = chkPlaylistActive.Checked,
                 Repeat = repeat,
+                FlagRepeat = chkRepeatCount.Checked ? 1 : 0,
                 StartDateTime = dtpStartDateTime.Value,
                 EndDateTime = dtpEndDateTime.Value,
                 ItemIDs = itemIds,
@@ -670,7 +722,9 @@ namespace IPIS
             txtPlaylistName.Clear();
             cmbPlaylistType.SelectedIndex = -1;
             chkPlaylistActive.Checked = false;
-            cmbRepeat.SelectedIndex = 0;
+            txtRepeatCount.Text = "1";
+            chkRepeatCount.Checked = false;
+            UpdateRepeatModeControls();
             dtpStartDateTime.Value = DateTime.Now;
             dtpEndDateTime.Value = DateTime.Now.AddHours(1);
             btnSavePlaylist.Text = "Save";
