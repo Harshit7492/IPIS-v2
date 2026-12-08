@@ -391,25 +391,12 @@ namespace IPISv2
                         int rows = 0;
                         while (reader.Read())
                         {
+                            // HSR is taken only from the HSR column of the row (no JSON parsing).
                             string ip = ReadString(reader, "DisplayIP").Trim();
                             string hsr = ReadString(reader, "HSR").Trim();
 
-                            if (ip.Length > 0 && hsr.Length > 0 && hsr != "ALLOK")
-                            { 
-                                // No display IP in the columns: the same data is in the stored JSON (DisplayList).
-                                string json = ReadString(reader, "Json");
-                                int start = json.IndexOf("\"DisplayList\"", StringComparison.OrdinalIgnoreCase);
-                                if (start >= 0)
-                                {
-                                    foreach (System.Text.RegularExpressions.Match obj in Regex.Matches(json.Substring(start), @"\{[^{}]*\}"))
-                                    {
-                                        string jIp = JsonText(obj.Value, "IP");
-                                        string jHsr = JsonText(obj.Value, "HSR");
-                                        if (jIp.Length > 0 && jHsr.Length > 0 && !latest.ContainsKey(jIp))
-                                            latest[jIp] = new HsrEntry { DisplayIp = jIp, Hsr = jHsr };
-                                    }
-                                }
-                            }
+                            if (ip.Length > 0 && hsr.Length > 0 && !latest.ContainsKey(ip))
+                                latest[ip] = new HsrEntry { DisplayIp = ip, Hsr = hsr };
 
                             // Rows are newest first and only the newest entry per display counts: stop early
                             // instead of pulling the whole log history over the network.
@@ -424,12 +411,6 @@ namespace IPISv2
             }
 
             return latest.Values.ToList();
-        }
-
-        private static string JsonText(string flatObject, string key)
-        {
-            var m = Regex.Match(flatObject, "\"" + key + "\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
-            return m.Success ? m.Groups[1].Value.Trim() : string.Empty;
         }
 
         // Turns the HSR strings into module rectangles in LED coordinates (what gets crossed out) plus a summary.
@@ -456,7 +437,9 @@ namespace IPISv2
                 foreach (string raw in entry.Hsr.Split('#'))
                 {
                     string token = raw.Trim();
-                    if (token.Length == 0 || token.Equals("All OK", StringComparison.OrdinalIgnoreCase))
+                    if (token.Length == 0 ||
+                        token.Equals("All OK", StringComparison.OrdinalIgnoreCase) ||
+                        token.Equals("ALLOK", StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     var m = HsrTokenRx.Match(token);

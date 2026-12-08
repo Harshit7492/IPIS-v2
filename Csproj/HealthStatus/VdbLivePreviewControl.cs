@@ -315,8 +315,9 @@ namespace IPISv2
         //     S-L<line>R<row>C<col>   short             O-L<line>R<row>C<col>   open LED(s)
         //     E-L<line>           failed module/panel   E-CFG               configuration error (no place on the matrix)
         //     All OK              nothing faulty
-        // <line> is the band of modules (1-based, from the top), <row> the LED row inside that band (1-based) and <col>
-        // the LED column (1-based, restarts at 1 on every board).
+        // The 3 boards of the VDB report as ONE board, so the position is already in matrix coordinates (no per-board
+        // or display-IP mapping): <line> is the band of modules (1-based, from the top), <row> the LED row and <col> the
+        // LED column (1-based, from the left of the whole matrix), e.g. O-L1R38C167#O-L1R6C221.
         // HsrMarkExactLed = true : the single LED at line / row / col gets the cross.
         // HsrMarkExactLed = false: the whole module that contains that LED is crossed out. Use this when the device only
         //                          reports the MODULE (row 1 + the module's first column): such an HSR does not say which
@@ -327,11 +328,7 @@ namespace IPISv2
         private const int HsrMaxRows = 300;            // the procedure returns the whole history: only the newest rows are read
         private const int ModuleWidth = 48;             // LEDs per module, horizontally
         private const int ModuleHeight = 16;            // LEDs per module, vertically
-        private const int BoardWidth = 192;             // LEDs per board; column addresses restart at 1 on every board
-        private const int BoardCount = PreviewWidth / BoardWidth;
         private static readonly bool HsrMarkExactLed = true;   // see the notes above
-        // Display IP of each board in board order (index 0 = leftmost board). Leave empty to assign boards by IP order.
-        private static readonly string[] BoardDisplayIps = new string[0];
 
         private static readonly Regex HsrTokenRx = new Regex(
             @"^\s*([SOE])\s*-\s*L(\d+)(?:\s*R(\d+)\s*C(\d+))?\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -341,7 +338,6 @@ namespace IPISv2
 
         private sealed class HsrEntry
         {
-            public string DisplayIp;
             public string Hsr;
         }
 
@@ -372,10 +368,10 @@ namespace IPISv2
             }
         }
 
-        // Newest HSR per display IP. Runs on a background thread.
+        // Newest HSR (the VDB reports as one board, so there is no per-IP split). Runs on a background thread.
         private static List<HsrEntry> LoadHsrFromDatabase()
         {
-            var latest = new Dictionary<string, HsrEntry>(StringComparer.OrdinalIgnoreCase);
+            var result = new List<HsrEntry>();
 
             using (var connection = new SqlConnection(Config._dbSelfConnection))
             {
@@ -391,33 +387,16 @@ namespace IPISv2
                         int rows = 0;
                         while (reader.Read())
                         {
-                            string ip = ReadString(reader, "DisplayIP").Trim();
+                            // HSR is taken only from the HSR column. Rows are newest first: the first non-empty one is
+                            // the current state, so stop there instead of pulling the whole log history.
                             string hsr = ReadString(reader, "HSR").Trim();
-
-                            if (ip.Length > 0 && hsr.Length > 0)
+                            if (hsr.Length > 0)
                             {
-                                if (!latest.ContainsKey(ip))
-                                    latest[ip] = new HsrEntry { DisplayIp = ip, Hsr = hsr };
-                            }
-                            else
-                            {
-                                // No display IP in the columns: the same data is in the stored JSON (DisplayList).
-                                string json = ReadString(reader, "Json");
-                                int start = json.IndexOf("\"DisplayList\"", StringComparison.OrdinalIgnoreCase);
-                                if (start >= 0)
-                                {
-                                    foreach (System.Text.RegularExpressions.Match obj in Regex.Matches(json.Substring(start), @"\{[^{}]*\}"))
-                                    {
-                                        string jIp = JsonText(obj.Value, "IP");
-                                        string jHsr = JsonText(obj.Value, "HSR");
-                                        if (jIp.Length > 0 && jHsr.Length > 0 && !latest.ContainsKey(jIp))
-                                            latest[jIp] = new HsrEntry { DisplayIp = jIp, Hsr = jHsr };
-                                    }
-                                }
+                                result.Add(new HsrEntry { Hsr = hsr });
+                                command.Cancel();
+                                break;
                             }
 
-                            // Rows are newest first and only the newest entry per display counts: stop early
-                            // instead of pulling the whole log history over the network.
                             if (++rows >= HsrMaxRows)
                             {
                                 command.Cancel();
@@ -428,13 +407,7 @@ namespace IPISv2
                 }
             }
 
-            return latest.Values.ToList();
-        }
-
-        private static string JsonText(string flatObject, string key)
-        {
-            var m = Regex.Match(flatObject, "\"" + key + "\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
-            return m.Success ? m.Groups[1].Value.Trim() : string.Empty;
+            return result;
         }
 
         // Turns the HSR strings into module rectangles in LED coordinates (what gets crossed out) plus a summary.
@@ -444,24 +417,14 @@ namespace IPISv2
             int shorts = 0, opens = 0, lineErrors = 0;
             var other = new List<string>();
 
-            // Fallback board order when BoardDisplayIps is empty: display IPs sorted numerically.
-            List<string> byIp = entries
-                .Select(e => e.DisplayIp)
-                .OrderBy(ip => string.Join(".", ip.Split('.').Select(o => o.PadLeft(3, '0'))))
-                .ToList();
-
             foreach (HsrEntry entry in entries)
             {
-                int board = BoardDisplayIps.Length > 0
-                    ? Array.FindIndex(BoardDisplayIps, x => string.Equals(x, entry.DisplayIp, StringComparison.OrdinalIgnoreCase))
-                    : byIp.IndexOf(entry.DisplayIp);
-                if (board < 0 || board >= BoardCount)
-                    continue; // not one of this matrix's boards
-
                 foreach (string raw in entry.Hsr.Split('#'))
                 {
                     string token = raw.Trim();
-                    if (token.Length == 0 || token.Equals("All OK", StringComparison.OrdinalIgnoreCase))
+                    if (token.Length == 0 ||
+                        token.Equals("All OK", StringComparison.OrdinalIgnoreCase) ||
+                        token.Equals("ALLOK", StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     var m = HsrTokenRx.Match(token);
@@ -481,26 +444,27 @@ namespace IPISv2
                     int col;
                     if (kind == 'E' || !m.Groups[4].Success || !int.TryParse(m.Groups[4].Value, out col))
                     {
-                        // Module / panel error, or no position given: the whole line of this board.
-                        rect = new Rectangle(board * BoardWidth, y, BoardWidth, ModuleHeight);
+                        // Module / panel error, or no position given: the whole line of the matrix.
+                        rect = new Rectangle(0, y, PreviewWidth, ModuleHeight);
                     }
                     else if (HsrMarkExactLed)
                     {
-                        // The exact LED: <line> picks the band, <row> the LED row inside it, <col> the LED column of the board.
+                        // The exact LED. <col> is the column of the whole matrix; <row> is the LED row, counted
+                        // from the top of band <line> (so a row beyond the band height, e.g. L1R38, still lands correctly).
                         int ledRow = 1;
                         int parsedRow;
                         if (m.Groups[3].Success && int.TryParse(m.Groups[3].Value, out parsedRow))
                             ledRow = parsedRow;
 
-                        int ledX = board * BoardWidth + Math.Min(BoardWidth - 1, Math.Max(0, col - 1));
-                        int ledY = y + Math.Min(ModuleHeight - 1, Math.Max(0, ledRow - 1));
+                        int ledX = Math.Min(PreviewWidth - 1, Math.Max(0, col - 1));
+                        int ledY = Math.Min(PreviewHeight - 1, Math.Max(0, y + ledRow - 1));
                         rect = new Rectangle(ledX, ledY, 1, 1);
                     }
                     else
                     {
                         // The module that contains this column (normally the module's first column).
-                        int inBoard = Math.Min(BoardWidth - 1, Math.Max(0, col - 1));
-                        rect = new Rectangle(board * BoardWidth + inBoard / ModuleWidth * ModuleWidth, y, ModuleWidth, ModuleHeight);
+                        int inMatrix = Math.Min(PreviewWidth - 1, Math.Max(0, col - 1));
+                        rect = new Rectangle(inMatrix / ModuleWidth * ModuleWidth, y, ModuleWidth, ModuleHeight);
                     }
 
                     rect.Width = Math.Min(rect.Width, PreviewWidth - rect.X);

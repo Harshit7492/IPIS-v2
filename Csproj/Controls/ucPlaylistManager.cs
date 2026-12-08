@@ -579,6 +579,15 @@ namespace IPIS
             }
         }
 
+        // Train Info / Message rule applies to every playlist type
+        private bool IsTrainInfoRulePlaylist()
+        {
+            string type = cmbPlaylistType.Text.Trim();
+            return type.Equals("TV", StringComparison.OrdinalIgnoreCase) ||
+                   type.Equals("VDB", StringComparison.OrdinalIgnoreCase) ||
+                   type.Equals("AVD", StringComparison.OrdinalIgnoreCase);
+        }
+
         private void AddItemToPlaylist(DataGridViewRow row)
         {
             if (_editingPlaylistId == -1)
@@ -594,6 +603,37 @@ namespace IPIS
 
                 // Get selected item's advertisement type
                 string selectedAdvType = GetCellText(row, "AdvType");
+
+                // TV / VDB / AVD playlists: a Message can be added only if Train Info is already in the playlist
+                if (IsTrainInfoRulePlaylist() &&
+                    selectedAdvType.Equals("Message", StringComparison.OrdinalIgnoreCase))
+                {
+                    DataTable tvItems = _dbService.GET_PLAYLIST_DATA(_editingPlaylistId);
+                    bool hasTrainInfo = false;
+
+                    if (tvItems != null && tvItems.Columns.Contains("AdvType"))
+                    {
+                        foreach (DataRow item in tvItems.Rows)
+                        {
+                            if (item["AdvType"] != DBNull.Value &&
+                                item["AdvType"].ToString().Trim().Equals("Train Info", StringComparison.OrdinalIgnoreCase))
+                            {
+                                hasTrainInfo = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!hasTrainInfo)
+                    {
+                        MessageBox.Show(
+                            "Add Train Info to this playlist before adding a message.",
+                            "Train Info Required",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
+                }
                 if (selectedAdvType.Equals("Video", StringComparison.OrdinalIgnoreCase))
                 {
                     DataTable currentItems = _dbService.GET_PLAYLIST_DATA(_editingPlaylistId);
@@ -642,10 +682,41 @@ namespace IPIS
                 if (!(row.DataBoundItem is DataRowView drv)) return;
                 int trueColorId = Convert.ToInt32(drv["ID"]);
 
-                if (MessageBox.Show("Are you sure you want to remove this item?", "Confirm Remove",
+                // In TV / VDB / AVD playlists, removing Train Info also removes all Message items
+                bool applyTrainInfoRule = IsTrainInfoRulePlaylist();
+                bool isTrainInfo = drv.Row.Table.Columns.Contains("AdvType") &&
+                    drv["AdvType"] != DBNull.Value &&
+                    drv["AdvType"].ToString().Trim().Equals("Train Info", StringComparison.OrdinalIgnoreCase);
+                bool removeMessagesToo = applyTrainInfoRule && isTrainInfo;
+
+                string confirmText = removeMessagesToo
+                    ? "Removing Train Info will also remove all messages from this playlist. Continue?"
+                    : "Are you sure you want to remove this item?";
+
+                if (MessageBox.Show(confirmText, "Confirm Remove",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
 
                 if (!_dbService.MANAGE_PLAYLIST_ITEM("REMOVE", _editingPlaylistId, trueColorId)) return;
+
+                if (removeMessagesToo)
+                {
+                    DataTable remaining = _dbService.GET_PLAYLIST_DATA(_editingPlaylistId);
+                    if (remaining != null && remaining.Columns.Contains("AdvType") && remaining.Columns.Contains("ID"))
+                    {
+                        var messageIds = new List<int>();
+                        foreach (DataRow item in remaining.Rows)
+                        {
+                            if (item["AdvType"] != DBNull.Value && item["ID"] != DBNull.Value &&
+                                item["AdvType"].ToString().Trim().Equals("Message", StringComparison.OrdinalIgnoreCase))
+                            {
+                                messageIds.Add(Convert.ToInt32(item["ID"]));
+                            }
+                        }
+
+                        foreach (int messageId in messageIds)
+                            _dbService.MANAGE_PLAYLIST_ITEM("REMOVE", _editingPlaylistId, messageId);
+                    }
+                }
 
                 LoadPlaylistItems(_editingPlaylistId);
                 LoadAvailableItems();
