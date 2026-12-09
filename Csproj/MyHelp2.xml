@@ -406,5 +406,7 @@ Playlist Management
 		Vardaan Electronics Industries Pvt. Ltd.
 		Innovating Railway Electronics. Connecting the Future.
 	</AboutUs>
-
+    <LatestUpdate>
+		Worked on implementing Train Information Preview and failure-handling changes in the TV display application, including updates to the existing display logic.
+	</LatestUpdate>
 </ApplicationHelp>

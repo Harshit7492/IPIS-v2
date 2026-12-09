@@ -266,7 +266,7 @@ namespace IPISv2.Controls
 
             if (table == null || table.Rows.Count == 0)
             {
-                int r = grid.Rows.Add("-", "No train information (check TVD board is active)", "", "--:--", "--:--", "-", "");
+                int r = grid.Rows.Add("-", "No train information (check TVD board is active)", "--:--", "--:--", "-", "");
                 grid.Rows[r].DefaultCellStyle.ForeColor = Color.DarkRed;
             }
             else
@@ -276,7 +276,6 @@ namespace IPISv2.Controls
                     int r = grid.Rows.Add(
                         Merge(Col(row, "TNO")),
                         Merge(Col(row, "TNE")),
-                        Col(row, "ADF"),
                         Col(row, "SAT"),
                         Col(row, "SDT"),
                         Col(row, "PNO"),
@@ -323,9 +322,8 @@ namespace IPISv2.Controls
 
             AddTrainColumn("TNO", "Train No.", 110, false);
             AddTrainColumn("TNE", "Train Name", 220, true);
-            AddTrainColumn("ADF", "A/D", 50, false);
-            AddTrainColumn("SAT", "Arrival", 80, false);
-            AddTrainColumn("SDT", "Departure", 85, false);
+            AddTrainColumn("SAT", "EAT", 80, false);
+            AddTrainColumn("SDT", "EDT", 80, false);
             AddTrainColumn("PNO", "PF", 50, false);
             AddTrainColumn("STA", "Status", 200, true);
 
