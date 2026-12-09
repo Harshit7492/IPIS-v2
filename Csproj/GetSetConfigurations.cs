@@ -93,6 +93,7 @@ namespace IPISv2
                 boardName.Contains("HUB", StringComparison.OrdinalIgnoreCase) ||
                 displayType.Contains("CGDB", StringComparison.OrdinalIgnoreCase) ||
                 boardName.Contains("CGDB", StringComparison.OrdinalIgnoreCase) ||
+                boardName.Contains("TVD", StringComparison.OrdinalIgnoreCase) ||
                 boardName.Contains("Coach Guidance Display Board", StringComparison.OrdinalIgnoreCase);
 
             if (isExcluded)

@@ -916,6 +916,12 @@ namespace IPIS
             {
                 if (row.DataBoundItem is DataRowView drv)
                 {
+                    if (GetString(drv.Row, "AdvType").Equals("Train Info", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ShowTrainInfoPreview();
+                        return;
+                    }
+
                     ShowAdvertisementPreview(
                         GetString(drv.Row, "AdvType"),
                         GetString(drv.Row, "FilePath"),
@@ -974,6 +980,33 @@ namespace IPIS
             catch (Exception ex)
             {
                 LoggerService.VdbLogger.Error(ex, $"Error showing preview: {ex.Message}");
+            }
+        }
+
+        private void ShowTrainInfoPreview()
+        {
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                DataTable trains = _dbService.GET_TV_PLAYLIST_TRAIN_INFO();
+                Cursor = Cursors.Default;
+
+                using (var frm = new FrmAdvertisementPreview
+                {
+                    AdvertisementType = "Train Info",
+                    TrainInfoTable = trains
+                })
+                {
+                    frm.ShowDialog();
+                }
+            }
+            catch (Exception ex)
+            {
+                LoggerService.VdbLogger.Error(ex, $"Error showing Train Info preview: {ex.Message}");
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
             }
         }
 

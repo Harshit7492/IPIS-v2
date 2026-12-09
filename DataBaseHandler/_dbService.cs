@@ -515,7 +515,7 @@ namespace DataBaseHandler
                 }
             }
             catch (Exception ex)
-            { 
+            {
                 LoggerService.Logger.Error(ex, ex.Message);
             }
             return _lst;
@@ -743,7 +743,7 @@ namespace DataBaseHandler
                         RUNNING_DAYS = train.RUNNING_DAYS,
                         TRAIN_TYPE = train.TRAIN_TYPE,
                         TRAIN_CATEOGARY = train.TRAIN_CATEOGARY,
-                        VIA1_CODE = train.VIA1_CODE, 
+                        VIA1_CODE = train.VIA1_CODE,
                         VIA2_CODE = train.VIA2_CODE,
                         VIA3_CODE = train.VIA3_CODE,
                         VIA4_CODE = train.VIA4_CODE,
@@ -1613,6 +1613,31 @@ namespace DataBaseHandler
 
         #endregion
 
+        /// <summary>
+        /// Train Info preview for VDC. Calls dbo.USP_GET_LIVE_DATA_TV_PLAYLIST (no parameters)
+        /// and returns ONLY the first result set (train rows). The settings result set is ignored.
+        /// </summary>
+        public static DataTable GET_TV_PLAYLIST_TRAIN_INFO()
+        {
+            var ds = new DataSet();
+            try
+            {
+                using (var conn = new SqlConnection(Config._dbSelfConnection))
+                using (var cmd = new SqlCommand("USP_GET_LIVE_DATA_TV_PLAYLIST", conn))
+                using (var da = new SqlDataAdapter(cmd))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    conn.Open();
+                    da.Fill(ds);
+                }
+            }
+            catch (Exception ex)
+            {
+                LoggerService.VdbLogger.Error(ex, $"GET_TV_PLAYLIST_TRAIN_INFO failed: {ex.Message}");
+            }
+            return ds.Tables.Count > 0 ? ds.Tables[0] : new DataTable();
+        }
+
         public static DataTable GetTable(string commandText)
         {
             var table = new DataTable();
@@ -1949,7 +1974,7 @@ namespace DataBaseHandler
                             0,
                             itemtrain.trainTypeName ?? string.Empty,
                             0
-                           
+
                         );
                     }
                 }
@@ -2308,7 +2333,7 @@ namespace DataBaseHandler
 
             return dt;
         }
-      
+
         public static int SAVE_PLAYLIST(TrueColorPlaylist playlist)
         {
             try
@@ -2524,7 +2549,7 @@ namespace DataBaseHandler
         }
 
 
-        public static async Task<LiveDataResponse?> GetLiveDataDisplayAsync( LiveDataRequest request, string rawJson)
+        public static async Task<LiveDataResponse?> GetLiveDataDisplayAsync(LiveDataRequest request, string rawJson)
         {
             try
             {
@@ -2773,7 +2798,7 @@ namespace DataBaseHandler
             }
         }
 
-        public static int ADD_LOGDISPLAYBOARD(string userName,string userType,string trainNumber,int tadbSendData,DateTime trainDate,string vendorName)
+        public static int ADD_LOGDISPLAYBOARD(string userName, string userType, string trainNumber, int tadbSendData, DateTime trainDate, string vendorName)
         {
             try
             {
@@ -2816,9 +2841,9 @@ namespace DataBaseHandler
                     USER_NAME = userName,
                     USER_TYPE = userType,
                     TRAIN_NUMBER = trainNumber,
-                    CGDB_SEND_DATA = cgdbSendData,  
+                    CGDB_SEND_DATA = cgdbSendData,
                     TRAIN_DATE = trainDate,
-                    VENDOR_NAME =  "VARDAAN"
+                    VENDOR_NAME = "VARDAAN"
                 };
 
                 return conn.ExecuteScalar<int>(
@@ -2829,7 +2854,7 @@ namespace DataBaseHandler
             }
         }
 
-        public static async Task<int?> InsertMusicAsync(string musicTitle,string soundFile)
+        public static async Task<int?> InsertMusicAsync(string musicTitle, string soundFile)
         {
             try
             {
@@ -2860,7 +2885,7 @@ namespace DataBaseHandler
                 return null;
             }
         }
-        public static async Task<List<MusicList>> GetMusicListAsync()  
+        public static async Task<List<MusicList>> GetMusicListAsync()
         {
             try
             {
@@ -2927,7 +2952,7 @@ namespace DataBaseHandler
                 return new List<Vendor>();
             }
         }
-        public static async Task<bool> MergeTrainCoachSequence(string mergingTrainNumber, string selectedTrainNumber,int position, string mergedTrainEnglish,string mergedTrainHindi, string mergedTrainRegional)
+        public static async Task<bool> MergeTrainCoachSequence(string mergingTrainNumber, string selectedTrainNumber, int position, string mergedTrainEnglish, string mergedTrainHindi, string mergedTrainRegional)
         {
             try
             {
@@ -2958,7 +2983,7 @@ namespace DataBaseHandler
             }
         }
 
-        public static int ACTIVE_PLAYLIST_FOR_LOGIN_USER(string userId,string userName)
+        public static int ACTIVE_PLAYLIST_FOR_LOGIN_USER(string userId, string userName)
         {
             try
             {
@@ -3116,7 +3141,7 @@ namespace DataBaseHandler
             return ExecuteCgdbCoachConfiguration(pfNo, selectedPf, oldPfNo, false, boardId, hubId);
         }
 
-     
+
         public static bool DeleteCgdbCoachConfiguration(int pfNo, int? oldPfNo = null, int? boardId = null)
         {
             return ExecuteCgdbCoachConfiguration(pfNo, null, oldPfNo, true, boardId, null);
@@ -3163,6 +3188,5 @@ namespace DataBaseHandler
             public string DEVICE_ASSET_ID { get; set; }
         }
 
-    }   
+    }
 }
-
