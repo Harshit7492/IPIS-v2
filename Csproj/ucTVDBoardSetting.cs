@@ -3,7 +3,6 @@ using DataModel;
 using Global_Data;
 using Helper;
 using LogManager;
-using System.Windows.Forms;
 
 namespace IPIS
 {
@@ -34,6 +33,7 @@ namespace IPIS
         }
 
         private string _currentBoardName = string.Empty;
+        private bool _softReset;
 
         private void LoadConfig(int boardId)
         {
@@ -63,6 +63,7 @@ namespace IPIS
                     cmbNoOfLine.SelectedIndex = 0;
                 chkShowCoaches.Checked = false;
                 chkShowManualMessages.Checked = true;
+                _softReset = false;
 
                 this.BeginInvoke(new Action(() =>
                 {
@@ -101,7 +102,7 @@ namespace IPIS
                         else if (cmbDelayTime.Items.Count > 0)
                             cmbDelayTime.SelectedIndex = 0;
 
-                        checkBoxSoftReset.Checked = board.RST_Soft_Reset;
+                        _softReset = board.RST_Soft_Reset;
 
                         int lineCount = board.BOARD_LINE > 0 ? board.BOARD_LINE : board.TVLineCount;
                         string lineText = lineCount.ToString();
@@ -188,7 +189,7 @@ namespace IPIS
                     DisplayType = "",
                     IsActive = chkIsActive.Checked ? 1 : 0,
                     Intensity = 0,
-                    RST_Soft_Reset = checkBoxSoftReset.Checked,
+                    RST_Soft_Reset = _softReset,
                     DTO = "",
                     MODULE_IPS = null,
                     ShowTime = false,

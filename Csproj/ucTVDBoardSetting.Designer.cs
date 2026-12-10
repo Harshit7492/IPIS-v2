@@ -38,8 +38,8 @@ namespace IPIS
 
             this.cmbDelayTime = new System.Windows.Forms.ComboBox();
             this.label15 = new System.Windows.Forms.Label();
-            this.lblSoftReset = new System.Windows.Forms.Label();
-            this.checkBoxSoftReset = new System.Windows.Forms.CheckBox();
+            //this.lblSoftReset = new System.Windows.Forms.Label();
+            //this.checkBoxSoftReset = new System.Windows.Forms.CheckBox();
 
             // NEW – Show Manual Messages (Display Property)
             this.lblShowManualMessages = new System.Windows.Forms.Label();
@@ -210,8 +210,8 @@ namespace IPIS
             this.tableLayoutPanel4.Controls.Add(this.cmbDelayTime, 1, 0);
             // Row 1 — Spacer (empty)
             // Row 2 — Soft Reset
-            this.tableLayoutPanel4.Controls.Add(this.lblSoftReset, 0, 2);
-            this.tableLayoutPanel4.Controls.Add(this.checkBoxSoftReset, 1, 2);
+            //this.tableLayoutPanel4.Controls.Add(this.lblSoftReset, 0, 2);
+            //this.tableLayoutPanel4.Controls.Add(this.checkBoxSoftReset, 1, 2);
             // Row 3 — Show Manual Messages  [NEW]
             this.tableLayoutPanel4.Controls.Add(this.lblShowManualMessages, 0, 3);
             this.tableLayoutPanel4.Controls.Add(this.chkShowManualMessages, 1, 3);
@@ -256,28 +256,28 @@ namespace IPIS
 
             // 
             // lblSoftReset
-            // 
-            this.lblSoftReset.AutoSize = true;
-            this.lblSoftReset.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.lblSoftReset.Location = new System.Drawing.Point(4, 72);
-            this.lblSoftReset.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
-            this.lblSoftReset.Name = "lblSoftReset";
-            this.lblSoftReset.Size = new System.Drawing.Size(247, 36);
-            this.lblSoftReset.TabIndex = 20;
-            this.lblSoftReset.Text = "Soft Reset";
-            this.lblSoftReset.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //// 
+            //this.lblSoftReset.AutoSize = true;
+            //this.lblSoftReset.Dock = System.Windows.Forms.DockStyle.Fill;
+            //this.lblSoftReset.Location = new System.Drawing.Point(4, 72);
+            //this.lblSoftReset.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            //this.lblSoftReset.Name = "lblSoftReset";
+            //this.lblSoftReset.Size = new System.Drawing.Size(247, 36);
+            //this.lblSoftReset.TabIndex = 20;
+            //this.lblSoftReset.Text = "Soft Reset";
+            //this.lblSoftReset.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
 
             // 
             // checkBoxSoftReset
             // 
-            this.checkBoxSoftReset.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.checkBoxSoftReset.CheckAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.checkBoxSoftReset.Location = new System.Drawing.Point(259, 75);
-            this.checkBoxSoftReset.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
-            this.checkBoxSoftReset.Name = "checkBoxSoftReset";
-            this.checkBoxSoftReset.Size = new System.Drawing.Size(247, 36);
-            this.checkBoxSoftReset.TabIndex = 28;
-            this.checkBoxSoftReset.UseVisualStyleBackColor = true;
+            //this.checkBoxSoftReset.Dock = System.Windows.Forms.DockStyle.Fill;
+            //this.checkBoxSoftReset.CheckAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //this.checkBoxSoftReset.Location = new System.Drawing.Point(259, 75);
+            //this.checkBoxSoftReset.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
+            //this.checkBoxSoftReset.Name = "checkBoxSoftReset";
+            //this.checkBoxSoftReset.Size = new System.Drawing.Size(247, 36);
+            //this.checkBoxSoftReset.TabIndex = 28;
+            //this.checkBoxSoftReset.UseVisualStyleBackColor = true;
 
             // 
             // lblShowManualMessages — [NEW]
@@ -548,8 +548,8 @@ namespace IPIS
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel4;
         private System.Windows.Forms.ComboBox cmbDelayTime;
         private System.Windows.Forms.Label label15;
-        private System.Windows.Forms.Label lblSoftReset;
-        private System.Windows.Forms.CheckBox checkBoxSoftReset;
+        //private System.Windows.Forms.Label lblSoftReset;
+        //private System.Windows.Forms.CheckBox checkBoxSoftReset;
 
         // NEW – Show Manual Messages (Display Property)
         private System.Windows.Forms.Label lblShowManualMessages;

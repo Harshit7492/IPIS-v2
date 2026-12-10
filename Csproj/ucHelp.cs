@@ -14,10 +14,12 @@ namespace IPIS
         private static readonly string[] ApprovedDocuments =
         {
             "User Manual.pdf",
-            "Installation And maintanance manual  Final(4) 10-08.pdf",
             "Troubleshoting manaul_Final.pdf",
             "Specification Docs.pdf",
-            "Amendment No. 1 to the specification.pdf",
+            "Do's_and_Dont's.pdf",
+            "Pre_Commissioning_Checklist.pdf",
+            "Operating & Troubleshooting Manual.pdf",
+            "Installation And Maintanance Manual.pdf",
         };
 
         private readonly string _helpFile = Path.Combine(AppContext.BaseDirectory, "MyHelp2.xml");

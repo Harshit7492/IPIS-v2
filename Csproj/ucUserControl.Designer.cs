@@ -657,7 +657,7 @@
             chkTrainEntry.Name = "chkTrainEntry";
             chkTrainEntry.Size = new Size(160, 27);
             chkTrainEntry.TabIndex = 11;
-            chkTrainEntry.Text = "Train Entry";
+            chkTrainEntry.Text = "Train Entry From NTES";
             chkTrainEntry.UseVisualStyleBackColor = true;
             // 
             // groupBox2
