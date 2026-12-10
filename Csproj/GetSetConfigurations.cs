@@ -870,25 +870,46 @@ namespace IPISv2
         }
 
         /// <summary>
-        /// Module IPs (from MODULE_IPS) for the selected VDB / AVDB board. Empty list = use the single IP as before.
-        /// Only used when the IP in the box still belongs to the selected board.
+        /// Returns true for VDB / AVDB boards. DISPLAY_TYPE may be "BOTH", so
+        /// BOARD_NAME is also checked (for example "Video Display Board").
         /// </summary>
-        private List<string> GetModuleIps(string ip)
+        private static bool IsModuleBasedBoard(BoardItem board, BoardSettingInfo dbBoard = null)
         {
-            List<string> result = new List<string>();
+            if (board == null) return false;
 
-            BoardItem board = cmbBoardType.SelectedItem as BoardItem;
-            if (board == null || string.IsNullOrWhiteSpace(board.ModuleIps)) return result;
-            if (!SupportsColourTable(board.BoardType)) return result;   // true for VDB and AVDB only
-            if (!string.Equals((board.BoardIp ?? string.Empty).Trim(), ip, StringComparison.OrdinalIgnoreCase)) return result;
+            string type = (dbBoard?.DISPLAY_TYPE ?? board.BoardType ?? string.Empty).Trim();
+            string name = (dbBoard?.BOARD_NAME ?? board.BoardName ?? string.Empty).Trim();
 
-            foreach (string part in board.ModuleIps.Split(','))
-            {
-                string m = part.Trim();
-                if (IsValidIPv4(m) && !result.Contains(m))
-                    result.Add(m);
-            }
-            return result;
+            return type.IndexOf("AVDB", StringComparison.OrdinalIgnoreCase) >= 0
+                || type.IndexOf("VDB", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Advance Video Display Board", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Video Display Board", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// Reads MODULE_IPS from BOARDSETTING for the selected VDB / AVDB.
+        /// The parent BOARD_IP is never used as a module fallback.
+        /// </summary>
+        private List<string> GetModuleIps()
+        {
+            BoardItem selectedBoard = cmbBoardType.SelectedItem as BoardItem;
+            if (selectedBoard == null || selectedBoard.BoardId <= 0)
+                return new List<string>();
+
+            BoardSettingInfo dbBoard = _dbService.GET_BOARD_SETTING(selectedBoard.BoardId)?.FirstOrDefault();
+            if (!IsModuleBasedBoard(selectedBoard, dbBoard))
+                return new List<string>();
+
+            string configuredIps = dbBoard?.MODULE_IPS;
+            if (string.IsNullOrWhiteSpace(configuredIps))
+                configuredIps = selectedBoard.ModuleIps;
+
+            return (configuredIps ?? string.Empty)
+                .Split(new[] { ',', ';', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(value => value.Trim())
+                .Where(IsValidIPv4)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
         // ------------------------------------------------------------------
@@ -896,9 +917,21 @@ namespace IPISv2
         // ------------------------------------------------------------------
         private async Task FetchConfigurationAsync(string ip)
         {
-            List<string> moduleIps = GetModuleIps(ip);
-            if (moduleIps.Count > 0)
+            BoardItem selectedBoard = cmbBoardType.SelectedItem as BoardItem;
+            BoardSettingInfo dbBoard = selectedBoard == null
+                ? null
+                : _dbService.GET_BOARD_SETTING(selectedBoard.BoardId)?.FirstOrDefault();
+
+            if (IsModuleBasedBoard(selectedBoard, dbBoard))
             {
+                List<string> moduleIps = GetModuleIps();
+                if (moduleIps.Count == 0)
+                {
+                    txtReceived.Text = "No valid module IPs found in BOARDSETTING.MODULE_IPS for this VDB / AVDB board. The parent BOARD_IP was not called.";
+                    SetDeviceStatus(DeviceState.PreviewReady);
+                    return;
+                }
+
                 await FetchModuleConfigurationsAsync(moduleIps);
                 return;
             }
@@ -940,24 +973,29 @@ namespace IPISv2
             btnPreview.Enabled = false;
             try
             {
-                StringBuilder received = new StringBuilder();
+                var combinedResults = new List<Dictionary<string, object>>();
+
                 for (int i = 0; i < moduleIps.Count; i++)
                 {
-                    string response;
-                    try
+                    string response = await BoardApiHandler.Instance.GetConfigurationAsync(moduleIps[i]);
+                    var item = new Dictionary<string, object>
                     {
-                        response = await BoardApiHandler.Instance.GetConfigurationAsync(moduleIps[i]);
-                    }
-                    catch
-                    {
-                        response = "Request failed.";
-                    }
+                        ["module"] = i + 1,
+                        ["ip"] = moduleIps[i],
+                        ["success"] = false
+                    };
 
-                    received.AppendLine("--- Module " + (i + 1) + " ---");
-                    received.AppendLine(string.IsNullOrWhiteSpace(response) ? "Empty response from the board." : response);
-                    received.AppendLine();
+                    if (TryAddJsonResponse(item, response, "configuration"))
+                        item["success"] = true;
+                    else
+                        item["response"] = string.IsNullOrWhiteSpace(response) ? "Empty response from module." : response;
+
+                    combinedResults.Add(item);
                 }
-                txtReceived.Text = received.ToString().TrimEnd();
+
+                txtReceived.Text = System.Text.Json.JsonSerializer.Serialize(
+                    combinedResults,
+                    new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
             }
             finally
             {
@@ -980,9 +1018,21 @@ namespace IPISv2
                 return;
             }
 
-            List<string> moduleIps = GetModuleIps(ip);
-            if (moduleIps.Count > 0)
+            BoardItem selectedBoard = cmbBoardType.SelectedItem as BoardItem;
+            BoardSettingInfo dbBoard = selectedBoard == null
+                ? null
+                : _dbService.GET_BOARD_SETTING(selectedBoard.BoardId)?.FirstOrDefault();
+
+            if (IsModuleBasedBoard(selectedBoard, dbBoard))
             {
+                List<string> moduleIps = GetModuleIps();
+                if (moduleIps.Count == 0)
+                {
+                    txtReceived.Text = "No valid module IPs found in BOARDSETTING.MODULE_IPS for this VDB / AVDB board. No SetConf request was sent.";
+                    SetDeviceStatus(DeviceState.PreviewReady);
+                    return;
+                }
+
                 await SendSetConfigurationToModulesAsync(moduleIps, intValue, dtoValue);
                 return;
             }
@@ -1038,39 +1088,42 @@ namespace IPISv2
             btnPreview.Enabled = false;
             try
             {
-                StringBuilder received = new StringBuilder();
+                var combinedResults = new List<Dictionary<string, object>>();
                 int okCount = 0;
 
                 for (int i = 0; i < moduleIps.Count; i++)
                 {
-                    string response;
-                    try
+                    string response = await BoardApiHandler.Instance.SetConfigurationAsync(moduleIps[i], intValue, dtoValue);
+                    bool isOk = IsBoardStatusOk(response);
+                    if (isOk) okCount++;
+
+                    var item = new Dictionary<string, object>
                     {
-                        response = await BoardApiHandler.Instance.SetConfigurationAsync(moduleIps[i], intValue, dtoValue);
-                    }
-                    catch
-                    {
-                        response = "Request failed.";
-                    }
+                        ["module"] = i + 1,
+                        ["ip"] = moduleIps[i],
+                        ["success"] = isOk
+                    };
 
-                    if (IsBoardStatusOk(response)) okCount++;
+                    if (!TryAddJsonResponse(item, response, "response"))
+                        item["response"] = string.IsNullOrWhiteSpace(response) ? "Empty response from module." : response;
 
-                    received.AppendLine("--- Module " + (i + 1) + " ---");
-                    received.AppendLine(string.IsNullOrWhiteSpace(response) ? "Empty response from the board." : response);
-                    received.AppendLine();
+                    combinedResults.Add(item);
                 }
 
-                if (okCount == moduleIps.Count)
+                var summary = new Dictionary<string, object>
                 {
-                    received.Append(SaveConfigurationToDatabase(cmbBoardType.SelectedItem as BoardItem, intValue, dtoValue));
-                }
-                else
-                {
-                    received.Append("Database not updated: " + okCount + " of " + moduleIps.Count
-                        + " modules accepted the Set Configuration. Run Set Configuration again so all modules have the same values.");
-                }
+                    ["modules"] = combinedResults,
+                    ["successfulModules"] = okCount,
+                    ["totalModules"] = moduleIps.Count,
+                    ["databaseUpdated"] = okCount == moduleIps.Count,
+                    ["databaseResult"] = okCount == moduleIps.Count
+                        ? SaveConfigurationToDatabase(cmbBoardType.SelectedItem as BoardItem, intValue, dtoValue)
+                        : "Database not updated: " + okCount + " of " + moduleIps.Count + " modules accepted Set Configuration."
+                };
 
-                txtReceived.Text = received.ToString().TrimEnd();
+                txtReceived.Text = System.Text.Json.JsonSerializer.Serialize(
+                    summary,
+                    new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
             }
             finally
             {
@@ -1078,6 +1131,24 @@ namespace IPISv2
             }
 
             SetDeviceStatus(DeviceState.PreviewReady);
+        }
+
+        private static bool TryAddJsonResponse(Dictionary<string, object> target, string response, string propertyName)
+        {
+            if (string.IsNullOrWhiteSpace(response)) return false;
+
+            try
+            {
+                using (System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(response))
+                {
+                    target[propertyName] = document.RootElement.Clone();
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static bool IsBoardStatusOk(string response)
