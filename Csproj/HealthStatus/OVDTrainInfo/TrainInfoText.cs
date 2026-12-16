@@ -227,6 +227,83 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
         }
 
         // -------------------------------------------------------------------------------------------------
+        // Merged trains
+        // -------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// A MERGE record packs both trains into one row ("20819#22937", "PURI OKHA SF EXP#RAJKOT REWA SF").
+        /// It becomes one row per train: the first shows the times and platform, the others show
+        /// "merged with &lt;first train no&gt;". Any other record is returned unchanged.
+        /// </summary>
+        public static List<TrainInfoRow> ExpandMerged(TrainInfoRow source)
+        {
+            var result = new List<TrainInfoRow>();
+            string[] numbers = source.Tno.Split('#');
+
+            bool isMerge = SelectPart(source.Sta, 0).StartsWith("MERGE", StringComparison.OrdinalIgnoreCase);
+            if (!isMerge || numbers.Length < 2 || PartAt(source.Tno, 0).Length == 0 || PartAt(source.Tno, 1).Length == 0)
+            {
+                result.Add(source);
+                return result;
+            }
+
+            string firstNumber = PartAt(source.Tno, 0);
+
+            for (int i = 0; i < numbers.Length; i++)
+            {
+                if (PartAt(source.Tno, i).Length == 0)
+                    continue;
+
+                bool first = i == 0;
+                result.Add(new TrainInfoRow
+                {
+                    Tno = PartAt(source.Tno, i),
+                    Tne = PartAt(source.Tne, i),
+                    Tnh = PartAt(source.Tnh, i),
+                    Tnr = PartAt(source.Tnr, i),
+                    Adf = source.Adf,
+                    Sat = source.Sat,
+                    Sdt = source.Sdt,
+                    Pno = source.Pno,
+                    Ccd = source.Ccd,
+                    Col = source.Col,
+                    // The first train carries no status, so it is drawn as a normal row with times.
+                    Sta = first ? string.Empty : source.Sta,
+                    StatusHindi = first ? string.Empty : source.StatusHindi,
+                    StatusRegional = first ? string.Empty : source.StatusRegional,
+                    StatusColour = first ? string.Empty : source.StatusColour,
+                    MergedWith = first ? string.Empty : firstNumber
+                });
+            }
+
+            return result;
+        }
+
+        // Strict version of SelectPart: an empty or missing part stays empty, so one train never borrows another's name.
+        private static string PartAt(string packed, int index)
+        {
+            string[] parts = (packed ?? string.Empty).Split('#');
+            return index < parts.Length ? Sanitize(parts[index]) : string.Empty;
+        }
+
+        private static string MergedText(TrainInfoRow t, string language)
+        {
+            if (language == Hindi)
+                return t.MergedWith + " के साथ जोड़ दी गई है";
+
+            if (language == Regional)
+            {
+                // The regional language varies by station, so reuse the database's own word and add the number.
+                string packed = t.StatusRegional.Length > 0 ? t.StatusRegional : PartAt(t.Sta, 2);
+                string word = Sanitize(packed.Split('|')[0].Split('#')[0]).TrimEnd('.', ' ');
+                if (word.Length > 0 && !string.Equals(word, "MERGE", StringComparison.OrdinalIgnoreCase))
+                    return word + " - " + t.MergedWith;
+            }
+
+            return "MERGED WITH " + t.MergedWith;
+        }
+
+        // -------------------------------------------------------------------------------------------------
         // Text helpers
         // -------------------------------------------------------------------------------------------------
 
@@ -344,54 +421,61 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
             frame0 = NewRow(t, language);
             frame1 = null;
 
+            if (t.MergedWith.Length > 0)
+            {
+                frame0.Status = MergedText(t, language);
+                frame0.StatusColor = statusColour;
+                return;
+            }
+
             switch (kind)
             {
                 case TrainStatusKind.Cancelled:
-                {
-                    // MLDB: a translated text is used when it really is a translation, otherwise the plain word.
-                    bool translated = !isEnglish && languageStatus.Length > 3 &&
-                                      !string.Equals(languageStatus, englishStatus, StringComparison.OrdinalIgnoreCase);
-                    frame0.Status = translated ? languageStatus : "CANCELLED";
-                    frame0.StatusColor = statusColour;
-                    break;
-                }
+                    {
+                        // MLDB: a translated text is used when it really is a translation, otherwise the plain word.
+                        bool translated = !isEnglish && languageStatus.Length > 3 &&
+                                          !string.Equals(languageStatus, englishStatus, StringComparison.OrdinalIgnoreCase);
+                        frame0.Status = translated ? languageStatus : "CANCELLED";
+                        frame0.StatusColor = statusColour;
+                        break;
+                    }
 
                 case TrainStatusKind.TwoPart:
-                {
-                    string head, tail;
-                    if (TrySplitTwoPart(languageStatus, out head, out tail))
                     {
-                        frame0.Status = head;                 // first half of the PTO: "TERMINATED AT"
+                        string head, tail;
+                        if (TrySplitTwoPart(languageStatus, out head, out tail))
+                        {
+                            frame0.Status = head;                 // first half of the PTO: "TERMINATED AT"
+                            frame0.StatusColor = statusColour;
+
+                            frame1 = NewRow(t, language);         // second half: the station / route, never times
+                            frame1.Status = tail;
+                            frame1.StatusColor = statusColour;
+                        }
+                        else
+                        {
+                            frame0.Status = languageStatus.Length > 0 ? languageStatus : englishStatus;
+                            frame0.StatusColor = statusColour;
+                        }
+                        break;
+                    }
+
+                case TrainStatusKind.Rescheduled:
+                    {
+                        frame0.Status = languageStatus.Length > 3 ? languageStatus : "RESCHEDULED";
                         frame0.StatusColor = statusColour;
 
-                        frame1 = NewRow(t, language);         // second half: the station / route, never times
-                        frame1.Status = tail;
-                        frame1.StatusColor = statusColour;
+                        frame1 = NewRow(t, language);             // second half: the times + platform
+                        FillTimes(frame1, t);
+                        break;
                     }
-                    else
+
+                case TrainStatusKind.TextOnly:
                     {
                         frame0.Status = languageStatus.Length > 0 ? languageStatus : englishStatus;
                         frame0.StatusColor = statusColour;
+                        break;
                     }
-                    break;
-                }
-
-                case TrainStatusKind.Rescheduled:
-                {
-                    frame0.Status = languageStatus.Length > 3 ? languageStatus : "RESCHEDULED";
-                    frame0.StatusColor = statusColour;
-
-                    frame1 = NewRow(t, language);             // second half: the times + platform
-                    FillTimes(frame1, t);
-                    break;
-                }
-
-                case TrainStatusKind.TextOnly:
-                {
-                    frame0.Status = languageStatus.Length > 0 ? languageStatus : englishStatus;
-                    frame0.StatusColor = statusColour;
-                    break;
-                }
 
                 default:
                     FillTimes(frame0, t);

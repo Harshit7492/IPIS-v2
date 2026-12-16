@@ -119,7 +119,7 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
                 if (tno.Length == 0)
                     continue; // a row without a train number cannot be shown
 
-                snapshot.Rows.Add(new TrainInfoRow
+                var row = new TrainInfoRow
                 {
                     Tno = tno,
                     Tne = columns.Text(reader, "TNE"),
@@ -131,12 +131,33 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
                     StatusColour = columns.Text(reader, "StatusColour"),
                     StatusHindi = columns.Text(reader, "STATUS_HINDI_DISPLAY"),
                     StatusRegional = columns.Text(reader, "STATUS_REGIONAL_DISPLAY"),
-                    Pno = columns.Text(reader, "PNO"),
+                    Pno = NormalizePlatform(columns.Text(reader, "PNO")),
                     Sta = columns.Text(reader, "STA"),
                     Ccd = columns.Text(reader, "CCD"),
                     Col = columns.Text(reader, "COL")
-                });
+                };
+
+                snapshot.Rows.AddRange(TrainInfoText.ExpandMerged(row));
             }
+        }
+
+        private static string NormalizePlatform(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            value = value.Trim().ToUpperInvariant();
+
+            if (value.Length > 3)
+                return string.Empty;
+
+            foreach (char c in value)
+            {
+                if (!char.IsLetterOrDigit(c))
+                    return string.Empty;
+            }
+
+            return value;
         }
 
         private static void ReadSettings(SqlDataReader reader, TrainInfoSnapshot snapshot)
@@ -254,6 +275,8 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
                 string text = Convert.ToString(value, CultureInfo.InvariantCulture);
                 return text == null ? string.Empty : text.Trim();
             }
+
+
         }
     }
 }

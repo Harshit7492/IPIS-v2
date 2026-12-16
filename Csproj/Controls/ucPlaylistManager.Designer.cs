@@ -8,6 +8,7 @@ namespace IPIS
         private SplitContainer splitContainerMain;
         private GroupBox gbPlaylists;
         private DataGridView dataGridViewPlaylists;
+
         private GroupBox gbPlaylistDetails;
         private TextBox txtPlaylistName;
         private Label lblPlaylistName;
@@ -353,7 +354,7 @@ namespace IPIS
             chkRepeatCount.Name = "chkRepeatCount";
             chkRepeatCount.Size = new Size(145, 29);
             chkRepeatCount.TabIndex = 5;
-            chkRepeatCount.Text = "Repeat Count";
+            chkRepeatCount.Text = "Is Repeat";
             chkRepeatCount.UseVisualStyleBackColor = true;
             // 
             // txtRepeatCount

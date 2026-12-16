@@ -28,6 +28,7 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
         public string Sta = string.Empty;             // STA  train status (English; may be '#'-packed)
         public string Ccd = string.Empty;             // CCD  coach composition data (not rendered)
         public string Col = string.Empty;             // COL  legacy per-train colour name (not used, see notes)
+        public string MergedWith = string.Empty;      // set on the 2nd train of a MERGE row: the 1st train's number
     }
 
     /// <summary>Result set 2: the board configuration. Only PTO and LANG drive the playback.</summary>

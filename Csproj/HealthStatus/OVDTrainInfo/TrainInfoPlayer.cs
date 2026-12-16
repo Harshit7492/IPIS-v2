@@ -97,7 +97,8 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
                 return;
             }
 
-            int pageCount = (data.Rows.Count + rowsPerPage - 1) / rowsPerPage;
+            List<List<TrainInfoRow>> pages = Paginate(data.Rows, rowsPerPage);
+            int pageCount = pages.Count;
             double screenSeconds = DividePtoAmongLanguages ? pto / languages.Count : pto;
 
             // The order in which (page, language) screens are shown.
@@ -122,8 +123,7 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
                 int pageIndex = sequence[step].Key;
                 string language = sequence[step].Value;
 
-                var trains = data.Rows.GetRange(pageIndex * rowsPerPage,
-                    Math.Min(rowsPerPage, data.Rows.Count - pageIndex * rowsPerPage));
+                List<TrainInfoRow> trains = pages[pageIndex];
                 TrainInfoPage page = _renderer.PreparePage(trains, language, rowsPerPage);
                 string tickerText = SelectMessage(language, messageEnglish, messageHindi, messageRegional);
                 page.Frame0 = AddTickerRow(page.Frame0, tickerText, data.Palette);
@@ -145,7 +145,7 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
 
                         throw;
                     }
-                    
+
                     ShowFrameFor(page.Frame1, data.Palette, language, screenSeconds / 2.0, token);
                 }
                 else
@@ -153,6 +153,42 @@ namespace IPISv2.HealthStatus.OVDTrainInfo
                     ShowFrameFor(page.Frame0, data.Palette, language, screenSeconds, token);
                 }
             }
+        }
+
+        // Fills pages in order, but keeps merged trains on the same page as their first train.
+        private static List<List<TrainInfoRow>> Paginate(List<TrainInfoRow> rows, int rowsPerPage)
+        {
+            var pages = new List<List<TrainInfoRow>>();
+            var page = new List<TrainInfoRow>();
+
+            for (int i = 0; i < rows.Count;)
+            {
+                int end = i + 1;
+                while (end < rows.Count && rows[end].MergedWith.Length > 0)
+                    end++;
+                int size = end - i;
+
+                // Start a new page if the group does not fit here but would fit on an empty one.
+                if (page.Count > 0 && size <= rowsPerPage && page.Count + size > rowsPerPage)
+                {
+                    pages.Add(page);
+                    page = new List<TrainInfoRow>();
+                }
+
+                for (; i < end; i++)
+                {
+                    if (page.Count == rowsPerPage)
+                    {
+                        pages.Add(page);
+                        page = new List<TrainInfoRow>();
+                    }
+                    page.Add(rows[i]);
+                }
+            }
+
+            if (page.Count > 0)
+                pages.Add(page);
+            return pages;
         }
 
         private static string SelectMessage(string language, string english, string hindi, string regional)
