@@ -316,7 +316,7 @@ namespace IPISv2
         //     E-L<line>           failed module/panel   E-CFG               configuration error (no place on the matrix)
         //     All OK              nothing faulty
         // <line> is the band of modules (1-based, from the top), <row> the LED row inside that band (1-based) and <col>
-        // the LED column (1-based, restarts at 1 on every board).
+        // the LED column (1-based). The preview is one board, so the newest HSR is applied to it.
         // HsrMarkExactLed = true : the single LED at line / row / col gets the cross.
         // HsrMarkExactLed = false: the whole module that contains that LED is crossed out. Use this when the device only
         //                          reports the MODULE (row 1 + the module's first column): such an HSR does not say which
@@ -328,22 +328,13 @@ namespace IPISv2
         private const int ModuleWidth = 96;             // LEDs per module, horizontally
         private const int ModuleHeight = 32;            // LEDs per module, vertically
         private const int BoardWidth = 384;             // LEDs per board; column addresses restart at 1 on every board
-        private const int BoardCount = PreviewWidth / BoardWidth;
         private static readonly bool HsrMarkExactLed = true;   // see the notes above
-        // Display IP of each board in board order (index 0 = leftmost board). Leave empty to assign boards by IP order.
-        private static readonly string[] BoardDisplayIps = new string[0];
 
         private static readonly Regex HsrTokenRx = new Regex(
             @"^\s*([SOE])\s*-\s*L(\d+)(?:\s*R(\d+)\s*C(\d+))?\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private DateTime _hsrLoadedAt = DateTime.MinValue;
         private string _hsrSummary = string.Empty;
-
-        private sealed class HsrEntry
-        {
-            public string DisplayIp;
-            public string Hsr;
-        }
 
         // Called before the playlist (and so before the matrix is drawn). A failure here never blocks playback:
         // the crosses from the last good read stay on screen.
@@ -355,13 +346,13 @@ namespace IPISv2
 
             try
             {
-                List<HsrEntry> entries = await Task.Run(() => LoadHsrFromDatabase());
+                string hsr = await Task.Run(() => LoadHsrFromDatabase());
                 if (IsDisposed || Disposing)
                     return;
 
                 Rectangle[] rects;
                 string summary;
-                BuildHsrFaults(entries, out rects, out summary);
+                BuildHsrFaults(hsr, out rects, out summary);
                 _hsrSummary = summary;
                 _preview.SetFaults(rects);
             }
@@ -372,11 +363,9 @@ namespace IPISv2
             }
         }
 
-        // Newest HSR per display IP. Runs on a background thread.
-        private static List<HsrEntry> LoadHsrFromDatabase()
+        // The newest non-empty HSR string, or null if there is none. Runs on a background thread.
+        private static string LoadHsrFromDatabase()
         {
-            var latest = new Dictionary<string, HsrEntry>(StringComparer.OrdinalIgnoreCase);
-
             using (var connection = new SqlConnection(Config._dbSelfConnection))
             {
                 connection.Open();
@@ -391,107 +380,85 @@ namespace IPISv2
                         int rows = 0;
                         while (reader.Read())
                         {
-                            // HSR is taken only from the HSR column of the row (no JSON parsing).
-                            string ip = ReadString(reader, "DisplayIP").Trim();
+                            // Rows are newest first: the first HSR found is the current one.
                             string hsr = ReadString(reader, "HSR").Trim();
-
-                            if (ip.Length > 0 && hsr.Length > 0 && !latest.ContainsKey(ip))
-                                latest[ip] = new HsrEntry { DisplayIp = ip, Hsr = hsr };
-
-                            // Rows are newest first and only the newest entry per display counts: stop early
-                            // instead of pulling the whole log history over the network.
-                            if (++rows >= HsrMaxRows)
+                            if (hsr.Length > 0 || ++rows >= HsrMaxRows)
                             {
-                                command.Cancel();
-                                break;
+                                command.Cancel(); // do not pull the rest of the log history
+                                return hsr.Length > 0 ? hsr : null;
                             }
                         }
                     }
                 }
             }
 
-            return latest.Values.ToList();
+            return null;
         }
 
-        // Turns the HSR strings into module rectangles in LED coordinates (what gets crossed out) plus a summary.
-        private static void BuildHsrFaults(List<HsrEntry> entries, out Rectangle[] rects, out string summary)
+        // Turns the HSR string into fault rectangles in LED coordinates (what gets crossed out) plus a summary.
+        private static void BuildHsrFaults(string hsr, out Rectangle[] rects, out string summary)
         {
             var found = new HashSet<Rectangle>();
             int shorts = 0, opens = 0, lineErrors = 0;
             var other = new List<string>();
 
-            // Fallback board order when BoardDisplayIps is empty: display IPs sorted numerically.
-            List<string> byIp = entries
-                .Select(e => e.DisplayIp)
-                .OrderBy(ip => string.Join(".", ip.Split('.').Select(o => o.PadLeft(3, '0'))))
-                .ToList();
-
-            foreach (HsrEntry entry in entries)
+            foreach (string raw in (hsr ?? string.Empty).Split('#'))
             {
-                int board = BoardDisplayIps.Length > 0
-                    ? Array.FindIndex(BoardDisplayIps, x => string.Equals(x, entry.DisplayIp, StringComparison.OrdinalIgnoreCase))
-                    : byIp.IndexOf(entry.DisplayIp);
-                if (board < 0 || board >= BoardCount)
-                    continue; // not one of this matrix's boards
+                string token = raw.Trim();
+                if (token.Length == 0 ||
+                    token.Equals("All OK", StringComparison.OrdinalIgnoreCase) ||
+                    token.Equals("ALLOK", StringComparison.OrdinalIgnoreCase))
+                    continue;
 
-                foreach (string raw in entry.Hsr.Split('#'))
+                var m = HsrTokenRx.Match(token);
+                int line;
+                if (!m.Success || !int.TryParse(m.Groups[2].Value, out line))
                 {
-                    string token = raw.Trim();
-                    if (token.Length == 0 ||
-                        token.Equals("All OK", StringComparison.OrdinalIgnoreCase) ||
-                        token.Equals("ALLOK", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    var m = HsrTokenRx.Match(token);
-                    int line;
-                    if (!m.Success || !int.TryParse(m.Groups[2].Value, out line))
-                    {
-                        other.Add(token); // e.g. E-CFG: reported, but not tied to a place on the matrix
-                        continue;
-                    }
-
-                    char kind = char.ToUpperInvariant(m.Groups[1].Value[0]);
-                    int y = (line - 1) * ModuleHeight;
-                    if (line < 1 || y >= PreviewHeight)
-                        continue;
-
-                    Rectangle rect;
-                    int col;
-                    if (kind == 'E' || !m.Groups[4].Success || !int.TryParse(m.Groups[4].Value, out col))
-                    {
-                        // Module / panel error, or no position given: the whole line of this board.
-                        rect = new Rectangle(board * BoardWidth, y, BoardWidth, ModuleHeight);
-                    }
-                    else if (HsrMarkExactLed)
-                    {
-                        // The exact LED: <line> picks the band, <row> the LED row inside it, <col> the LED column of the board.
-                        int ledRow = 1;
-                        int parsedRow;
-                        if (m.Groups[3].Success && int.TryParse(m.Groups[3].Value, out parsedRow))
-                            ledRow = parsedRow;
-
-                        int ledX = board * BoardWidth + Math.Min(BoardWidth - 1, Math.Max(0, col - 1));
-                        int ledY = y + Math.Min(ModuleHeight - 1, Math.Max(0, ledRow - 1));
-                        rect = new Rectangle(ledX, ledY, 1, 1);
-                    }
-                    else
-                    {
-                        // The module that contains this column (normally the module's first column).
-                        int inBoard = Math.Min(BoardWidth - 1, Math.Max(0, col - 1));
-                        rect = new Rectangle(board * BoardWidth + inBoard / ModuleWidth * ModuleWidth, y, ModuleWidth, ModuleHeight);
-                    }
-
-                    rect.Width = Math.Min(rect.Width, PreviewWidth - rect.X);
-                    found.Add(rect);
-                    if (kind == 'S') shorts++;
-                    else if (kind == 'O') opens++;
-                    else lineErrors++;
+                    other.Add(token); // e.g. E-CFG: reported, but not tied to a place on the matrix
+                    continue;
                 }
+
+                char kind = char.ToUpperInvariant(m.Groups[1].Value[0]);
+                int y = (line - 1) * ModuleHeight;
+                if (line < 1 || y >= PreviewHeight)
+                    continue;
+
+                Rectangle rect;
+                int col;
+                if (kind == 'E' || !m.Groups[4].Success || !int.TryParse(m.Groups[4].Value, out col))
+                {
+                    // Module / panel error, or no position given: the whole line of this board.
+                    rect = new Rectangle(0, y, BoardWidth, ModuleHeight);
+                }
+                else if (HsrMarkExactLed)
+                {
+                    // The exact LED: <line> picks the band, <row> the LED row inside it, <col> the LED column of the board.
+                    int ledRow = 1;
+                    int parsedRow;
+                    if (m.Groups[3].Success && int.TryParse(m.Groups[3].Value, out parsedRow))
+                        ledRow = parsedRow;
+
+                    int ledX = Math.Min(BoardWidth - 1, Math.Max(0, col - 1));
+                    int ledY = y + Math.Min(ModuleHeight - 1, Math.Max(0, ledRow - 1));
+                    rect = new Rectangle(ledX, ledY, 1, 1);
+                }
+                else
+                {
+                    // The module that contains this column (normally the module's first column).
+                    int inBoard = Math.Min(BoardWidth - 1, Math.Max(0, col - 1));
+                    rect = new Rectangle(inBoard / ModuleWidth * ModuleWidth, y, ModuleWidth, ModuleHeight);
+                }
+
+                rect.Width = Math.Min(rect.Width, PreviewWidth - rect.X);
+                found.Add(rect);
+                if (kind == 'S') shorts++;
+                else if (kind == 'O') opens++;
+                else lineErrors++;
             }
 
             rects = found.ToArray();
 
-            if (entries.Count == 0)
+            if (hsr == null)
             {
                 summary = "  |  HSR: no data";
                 return;

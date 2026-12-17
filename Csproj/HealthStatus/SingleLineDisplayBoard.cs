@@ -128,7 +128,7 @@ namespace IPISv2.HealthStatusReport
         {
             try
             {
-                return _dbService.GetHSRList("SLDB") ?? new List<APILiveDataLog>();
+                return _dbService.GetHSRList("PFD") ?? new List<APILiveDataLog>();
             }
             catch (Exception ex)
             {
