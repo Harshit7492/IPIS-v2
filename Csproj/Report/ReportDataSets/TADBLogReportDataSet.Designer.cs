@@ -614,7 +614,7 @@ namespace IPISv2.ReportDataSets {
                 this.columnTRAIN_NUMBER.MaxLength = 5;
                 this.columnTRAIN_NAME_ENGLISH.MaxLength = 50;
                 this.columnTRAIN_STATUS_ENGLISH.MaxLength = 50;
-                this.columnPLATFORM_NUMBER.MaxLength = 2;
+                this.columnPLATFORM_NUMBER.MaxLength = 10;
                 this.columnBOARD_NAME.MaxLength = 50;
                 this.columnDATA_STATUS.MaxLength = 100;
                 this.columnCOACH_SEQUENCE.MaxLength = 255;

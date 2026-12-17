@@ -195,7 +195,7 @@ SELECT LOG_DATE, USER_NAME, USER_TYPE, TRAIN_NUMBER, TRAIN_NAME_ENGLISH, COACH_S
               <xs:element name="PLATFORM_NUMBER" msprop:Generator_ColumnPropNameInRow="PLATFORM_NUMBER" msprop:Generator_ColumnPropNameInTable="PLATFORM_NUMBERColumn" msprop:Generator_ColumnVarNameInTable="columnPLATFORM_NUMBER" msprop:Generator_UserColumnName="PLATFORM_NUMBER" minOccurs="0">
                 <xs:simpleType>
                   <xs:restriction base="xs:string">
-                    <xs:maxLength value="2" />
+                    <xs:maxLength value="10" />
                   </xs:restriction>
                 </xs:simpleType>
               </xs:element>
