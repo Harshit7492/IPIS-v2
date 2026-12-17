@@ -2834,7 +2834,7 @@ namespace IPISv2.HealthStatusReport
 
                 // Read the same HSR data used by LEDSORT preview and associate it with each MLDB IP.
                 var hsrByIp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var hsrRows = _dbService.GetHSRList("MLD") ?? new List<APILiveDataLog>();
+                var hsrRows = _dbService.GetHSRList("MLDB") ?? new List<APILiveDataLog>();
                 foreach (var hsr in hsrRows.Where(x => x != null && !string.IsNullOrWhiteSpace(x.HSR))
                                             .OrderByDescending(x => x.LogTime))
                 {
