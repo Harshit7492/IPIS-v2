@@ -1985,6 +1985,7 @@ namespace IPISv2.HealthStatusReport
 
         private readonly List<BoardRowControls> _dynamicRows = new List<BoardRowControls>();
         private readonly MemberDomain.TrainStatusProcessor _statusProcessor = new MemberDomain.TrainStatusProcessor();
+        private Dictionary<string, MergedTrainInfo> _mergedTrains = new Dictionary<string, MergedTrainInfo>();   // second trains of MERGE records (set each live cycle)
         private bool _isProcessingLiveData = false;
         // True while the live PTO rotation is drawing the boards. The DB reload at the start of the
         // next tick (LoadActiveBoardData -> UpdateDynamicUI) then does not redraw them, so the board
@@ -2155,6 +2156,9 @@ namespace IPISv2.HealthStatusReport
                     liveData = BuildFallbackLiveDataFromActiveBoards();
                 }
 
+                // MERGE records ("20819#22937") -> one record per train; the second one shows "merged with <first>".
+                _mergedTrains = MergedTrainHelper.Expand(liveData);
+
                 JsonObject? jsonObject = JsonSerializer.SerializeToNode(liveData) as JsonObject;
                 if (jsonObject == null) return;
 
@@ -2245,7 +2249,17 @@ namespace IPISv2.HealthStatusReport
                             if (tObj != null)
                             {
                                 // Status logic (cancelled / terminated / diverted / rescheduled / flip) always uses the English data.
+
                                 TrainDisplayData f0 = TrainDisplayHelper.BuildTrainData(tObj, LANG_ENGLISH, 0);
+
+                                // Second train of a MERGE: "merged with <first train no>" for the whole language slot (no flip).
+                                if (MergedTrainHelper.TryGetText(_mergedTrains, f0.TrainNo, language, out string mergedText))
+                                {
+                                    frame0Lines[i] = FormatMergedTrainLine(f0, language, mergedText);
+                                    frame1Lines[i] = frame0Lines[i];
+                                    continue;
+                                }
+
                                 string f0LanguageStatus = GetLanguageStatus(tObj, language, 0);
                                 //frame0Lines[i] = FormatTrainLineWithStatus(f0, language, 0, f0.Status, f0LanguageStatus);
                                 frame0Lines[i] = FormatTrainLineWithStatus(f0, language, 0, f0.Status, f0LanguageStatus, languageIndex);
@@ -2360,6 +2374,20 @@ namespace IPISv2.HealthStatusReport
                     }
                 }
             }
+        }
+
+
+        // Same layout as the status lines (train no + train name + text), used for the second train of a MERGE.
+        private string FormatMergedTrainLine(TrainDisplayData train, string language, string text)
+        {
+            string trainNo = DisplayTextFormatter.SanitizeForDisplay(train.TrainNo);
+            if (trainNo.Length > W_TrainNo) trainNo = trainNo.Substring(0, W_TrainNo);
+
+            string trainName = TruncateText(DisplayTextFormatter.SanitizeForDisplay(GetTrainNameForLanguage(train, language)), W_TrainName);
+
+            return string.Format(
+                "{0,-" + W_TrainNo + "} {1,-" + W_TrainName + "}  {2}",
+                trainNo, trainName, TruncateText(DisplayTextFormatter.SanitizeForDisplay(text), 20));
         }
 
         private LiveDataResponse BuildFallbackLiveDataFromActiveBoards()
@@ -3018,8 +3046,8 @@ namespace IPISv2.HealthStatusReport
                     //!-------------------------------------------------------------!
                     //Changes made by Vaibhav for debugging purpose to render the board frame even if the board is pinged and live rotation owns the board
                     if (boardPinged && !_liveRotationOwnsBoards)//
-                    //!-------------------------------------------------------------!
-                    RenderBoardFrame(row.BoardPreview, row.Trains, row.BoardLines, fontSize);
+                                                                //!-------------------------------------------------------------!
+                        RenderBoardFrame(row.BoardPreview, row.Trains, row.BoardLines, fontSize);
                 }
             }
         }

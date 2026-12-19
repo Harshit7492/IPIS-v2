@@ -65,6 +65,7 @@ namespace IPISv2.HealthStatusReport
         private Dictionary<string, string> _coachHindiNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         private readonly MemberDomain.TrainStatusProcessor _statusProcessor = new MemberDomain.TrainStatusProcessor();
+        private Dictionary<string, MergedTrainInfo> _mergedTrains = new Dictionary<string, MergedTrainInfo>();   // second trains of MERGE records (set each live cycle)
         private readonly List<BoardRowControls> _dynamicRows = new List<BoardRowControls>();
 
         private class BoardRowControls
@@ -291,6 +292,9 @@ namespace IPISv2.HealthStatusReport
 
                 var liveData = await _dbService.GetLiveDataDisplayAsyncForAGDB(request, rawJson);
 
+                // MERGE records ("20819#22937") -> one record per train; the second one shows "merged with <first>".
+                _mergedTrains = MergedTrainHelper.Expand(liveData);
+
                 JsonObject? jsonObject = JsonSerializer.SerializeToNode(liveData) as JsonObject;
                 if (jsonObject == null) return;
 
@@ -478,6 +482,10 @@ namespace IPISv2.HealthStatusReport
         //private string BuildLiveDetailLine(JsonObject train, TrainDisplayData english, string language)
         private string BuildLiveDetailLine(JsonObject train, TrainDisplayData english, string language, int languageIndex = -1)
         {
+            // Second train of a MERGE: "merged with <first train no>" instead of times and platform.
+            if (MergedTrainHelper.TryGetText(_mergedTrains, english.TrainNo, language, out string mergedText))
+                return mergedText;
+
             string adFlag = GetArrivalDepartureFlag(DisplayHelper.GetString(train, "ADF"), english);
             string time = GetDisplayTime(adFlag, english.Eat, english.Edt);
             // Database ACTUAL_* wins; english.Eat/Edt degrade to the scheduled time
@@ -823,7 +831,7 @@ namespace IPISv2.HealthStatusReport
 
                 // Before live data arrives, show the board data (only when the board pings).
                 //if (_lastProcessedLiveData == null)
-                    RenderBoardDataFrame(row);
+                RenderBoardDataFrame(row);
             }
         }
 

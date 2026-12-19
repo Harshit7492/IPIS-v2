@@ -20,6 +20,7 @@ namespace IPISv2.HealthStatusReport
         public const int BOARD_HEIGHT = 32;
         private readonly int _defaultDisplayTime = 5;
         private readonly TrainStatusProcessor _statusProcessor;
+        private Dictionary<string, MergedTrainInfo> _mergedTrains = new Dictionary<string, MergedTrainInfo>();   // second trains of MERGE records (set each live cycle)
         private readonly object _lock = new();
         private readonly CancellationTokenSource _displayCts = new();
         private System.Windows.Forms.Timer _displayTimer;
@@ -1091,6 +1092,9 @@ namespace IPISv2.HealthStatusReport
                     return;
                 }
 
+                // MERGE records ("20819#22937") -> one record per train; the second one shows "merged with <first>".
+                _mergedTrains = MergedTrainHelper.Expand(liveData);
+
                 JsonObject? jsonObject = JsonSerializer.SerializeToNode(liveData) as JsonObject;
 
                 if (jsonObject == null)
@@ -1225,8 +1229,20 @@ namespace IPISv2.HealthStatusReport
                             bool isCancelled = DisplayTextFormatter.IsCancelledStatus(board.ADFlag);
                             bool isRescheduled = DisplayTextFormatter.IsRescheduledStatus(f0.Status);
 
+
+                            // Second train of a MERGE: "merged with <first train no>", no second frame.
+                            bool isMergedTrain = MergedTrainHelper.TryGetText(_mergedTrains, f0.TrainNo, language, out string mergedText);
+
                             string textF0;
-                            if (isRescheduled)
+                            if (isMergedTrain)
+                            {
+                                textF0 = DisplayTextFormatter.FormatSpecialStatusTrain(
+                                    board.TrainNumber,
+                                    trainName,
+                                    mergedText
+                                );
+                            }
+                            else if (isRescheduled)
                             {
                                 // First half of PTO: show the status (RESCHEDULED in the current language)
                                 string rescheduledText = language == LANG_ENGLISH || string.IsNullOrWhiteSpace(f0Language.Status)
@@ -1312,7 +1328,8 @@ namespace IPISv2.HealthStatusReport
                                     DisplayTextFormatter.SelectLanguagePart(f1English.Status, 0)).Length > 0;
                             }
 
-                            if ((f0.FlipRequired || f0.SpecialStatus || isTwoPartStatus) &&
+                            if (!isMergedTrain &&
+                                (f0.FlipRequired || f0.SpecialStatus || isTwoPartStatus) &&
                                 (hasSecondFrame || !isTextOnlyStatus))
                             {
                                 pageHasSpecialFlip = true;
@@ -1397,7 +1414,12 @@ namespace IPISv2.HealthStatusReport
                                         DisplayTextFormatter.SelectLanguagePart(f1Check.Status, 0)).Length > 0;
                                 }
 
-                                if (f1IsTextOnly && !f1HasSecondFrame)
+
+                                if (MergedTrainHelper.IsMerged(_mergedTrains, f0.TrainNo))
+                                {
+                                    // Merged train: nothing to flip - keep frame 0 on screen.
+                                }
+                                else if (f1IsTextOnly && !f1HasSecondFrame)
                                 {
                                     // Nothing to show on frame 1 - keep frame 0 on screen.
                                 }
