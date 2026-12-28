@@ -42,12 +42,21 @@ namespace IPIS
 
                 Config.SetConfig();
 
-           
-                LicenseResult license = LicenseManager.Validate();
-                if (!license.IsValid)
+
+                if (Config.LicenseNeeded)
                 {
-                    MessageBox.Show("IPISv2 cannot start because the license is missing or invalid. Please contact Vardaan Electronics support for assistance.", "VARDAAN - License Error",MessageBoxButtons.OK,MessageBoxIcon.Error);
-                    return;
+                    LicenseResult license = LicenseManager.Validate();
+
+                    if (!license.IsValid)
+                    {
+                        MessageBox.Show(
+                            "IPISv2 cannot start because the license is missing or invalid. Please contact Vardaan Electronics support for assistance.",
+                            "VARDAAN - License Error",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error);
+
+                        return;
+                    }
                 }
 
                 using (LoginForm loginForm = new LoginForm())

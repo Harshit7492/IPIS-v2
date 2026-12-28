@@ -31,20 +31,12 @@ R71g8unT4c7uGz0aiaPudYE0BXuu9PDnJP9pxjzzbtwJEtqVrsnHDf/uyHmiAwTs
 GviH7HanqM7ygGhPYgUFWOxVOyJ7MRrIs/sXrAjZmhY1AgMBAAE=
 -----END PUBLIC KEY-----";
 
-      
-        public static string LicensePath
-        {
-            get
-            {
-                string configured = string.IsNullOrWhiteSpace(Config.LicenseFilePath)
-                    ? @"license.dat"
-                    : Config.LicenseFilePath.Trim();
 
-                return Path.IsPathRooted(configured)
-                    ? configured
-                    : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, configured);
-            }
-        }
+        public static string LicensePath =>
+    Path.Combine(
+        AppDomain.CurrentDomain.BaseDirectory,
+        "license.dat"
+    );
 
         public static string LicenseFolder => Path.GetDirectoryName(LicensePath);
 

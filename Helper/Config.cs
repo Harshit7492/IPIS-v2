@@ -38,7 +38,7 @@ namespace Helper
         public static string SlaveMachineName { get; set; }
 
         // License file (App.config key "LicenseFilePath"): relative to the IPISv2.exe folder, or a full path
-        public static string LicenseFilePath { get; set; } = @"license.dat";
+        public static bool LicenseNeeded { get; set; } = true;
 
         // Database Configuration
         public static int AvailableDataInDays { get; set; } = 10;
@@ -68,7 +68,12 @@ namespace Helper
             SlaveMachineName = GetSetting( "SlaveMachineName", SlaveMachineName);
 
             // License file path
-            LicenseFilePath = GetSetting("LicenseFilePath", LicenseFilePath);
+            value = ConfigurationManager.AppSettings["LicenseNeeded"];
+
+            if (bool.TryParse(value, out bool licenseNeeded))
+            {
+                LicenseNeeded = licenseNeeded;
+            }
 
             // Application server port
             value = ConfigurationManager.AppSettings["ServerPort"];
